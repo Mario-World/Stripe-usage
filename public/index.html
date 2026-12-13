@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgentPay</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo">◆</span> AgentPay <small>your agent gets you paid, and pays for your AI, inside the limits you set</small></div>
+    <div class="badges" id="badges"></div>
+  </header>
+
+  <main>
+    <section class="col chat-col">
+      <div class="card chat">
+        <h2>Personal agent</h2>
+        <div id="chatLog" class="chat-log"></div>
+        <div class="suggestions" id="suggestions"></div>
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" autocomplete="off" placeholder='Try "log 3 hours for Acme on API docs"' />
+          <button>Send</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Live feed <small>every spend decision, as it happens</small></h2>
+        <ul id="feed" class="feed"></ul>
+      </div>
+    </section>
+
+    <section class="col">
+      <div class="card">
+        <h2>Approvals <small>only you can say yes</small></h2>
+        <div id="approvals"></div>
+      </div>
+
+      <div class="card">
+        <h2>AI wallet <small>metered per request, charged once</small></h2>
+        <div class="stats" id="walletStats"></div>
+        <div class="threshold">
+          <div class="bar"><div id="thresholdFill"></div></div>
+          <div id="thresholdText" class="muted"></div>
+        </div>
+        <div class="actions">
+          <button id="setupCard">Save card (Checkout)</button>
+          <button class="secondary" data-topup="10">Top up $10</button>
+          <button class="secondary" data-topup="25">Top up $25</button>
+        </div>
+        <table class="mini" id="byModel"></table>
+        <div id="settlements"></div>
+      </div>
+
+      <div class="card">
+        <h2>Earnings <small>bill clients for hours and tasks</small></h2>
+        <div class="stats" id="earnStats"></div>
+        <div id="clients"></div>
+        <details>
+          <summary>Add client / log work</summary>
+          <form id="clientForm" class="inline">
+            <input name="name" placeholder="Client name" required />
+            <input name="email" placeholder="billing@client.com" />
+            <input name="rateUsd" type="number" step="0.01" min="0" placeholder="Rate $" required />
+            <select name="unit"><option value="hour">per hour</option><option value="task">per task</option></select>
+            <button>Add client</button>
+          </form>
+          <form id="workForm" class="inline">
+            <select name="client" id="workClient"></select>
+            <input name="quantity" type="number" step="0.01" min="0.01" placeholder="Qty" required />
+            <input name="description" placeholder="What you did" />
+            <button>Log work</button>
+          </form>
+        </details>
+        <div id="invoices"></div>
+      </div>
+
+      <div class="card">
+        <h2>Agents & permissions</h2>
+        <div id="mandate"></div>
+        <details>
+          <summary>Edit spending mandate (all agents)</summary>
+          <form id="mandateForm" class="grid-form">
+            <label>Ask me above $<input name="approvalAboveUsd" type="number" step="0.001" min="0" /></label>
+            <label>Max per request $<input name="maxPerRequestUsd" type="number" step="0.001" min="0" /></label>
+            <label>Daily cap $<input name="dailyCapUsd" type="number" step="0.01" min="0" /></label>
+            <label>Monthly cap $<input name="monthlyCapUsd" type="number" step="0.01" min="0" /></label>
+            <label class="wide">Allowed models (comma-separated, empty = all)<input name="allowedModels" /></label>
+            <button>Save mandate</button>
+          </form>
+          <form id="settingsForm" class="grid-form">
+            <label>Charge card when owed reaches $<input name="settlementThresholdUsd" type="number" step="1" min="1" /></label>
+            <label>Auto-send client invoices up to $<input name="autoSendMaxUsd" type="number" step="1" min="0" /></label>
+            <button>Save settings</button>
+          </form>
+        </details>
+        <div id="agents"></div>
+        <form id="agentForm" class="inline">
+          <input name="name" placeholder="Agent name, e.g. research-bot" required />
+          <button>Create agent key</button>
+        </form>
+        <div id="newKey"></div>
+
+        <h3>Gateway playground</h3>
+        <p class="muted">Sends an OpenAI-style request to <code>/v1/chat/completions</code> with an agent key, the way your own agents would.</p>
+        <form id="playForm" class="grid-form">
+          <label>Agent key<input name="key" id="playKey" placeholder="ap_live_..." required /></label>
+          <label>Model<select name="model" id="playModel"></select></label>
+          <label>max_tokens<input name="max_tokens" type="number" value="512" min="1" /></label>
+          <label class="wide">Prompt<input name="prompt" value="Summarise this week's labelling guidelines in 3 bullets." /></label>
+          <label class="wide check"><input type="checkbox" name="burst" /> Send 20 requests at once (shows threshold settlement)</label>
+          <button>Send through gateway</button>
+        </form>
+        <pre id="playOut" class="out"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
