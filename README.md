@@ -1,16 +1,23 @@
-# Vaani (Grower): language and AI-training tasks from a phone, billed per task through Stripe
+# Mobers: small tasks from any phone, paid per task through Stripe
 
-Buyers abroad post small language tasks through an API: check translated app screens, get Indian
-names pronounced by native speakers, translate, transcribe, label pictures, compare AI answers,
-take everyday photos. Native speakers in India do them on their phones with no setup: open `/m`,
-type a name, tap your languages, start. Each finished task is a few cents, metered to Stripe
-Billing (and mirrored to Metronome), and charged together.
+Buyers abroad post small tasks through an API: voice notes, 15-second videos, photos, quick text
+answers, picture labels, AI-answer comparisons, translated-screen checks, name pronunciations, and
+expert reviews of AI output by professionals (doctors, lawyers, developers…). Anyone does the
+everyday tasks on their phone with no setup: open `/m`, type a name, start. Listing a language or
+a profession unlocks more (and better-paid) tasks. Each finished task is metered to Stripe Billing
+(and mirrored to Metronome), and the buyer is charged once a month or at a threshold.
 
 ```bash
 npm install
-npm run vaani            # offline mock: http://localhost:4343/m on your phone, no keys
+npm run vaani            # offline: website + simulation at http://localhost:4343/, phone app at /m
 npm test
 ```
+
+**The website** at `/` explains Mobers and runs a self-playing simulation of the real app: a buyer
+in Berlin posts work through the API, two workers in India do it in phone frames (labels, an AI
+answer comparison, a nurse's review of an AI health answer, a translated screen), and a Stripe
+panel shows each meter event and the month-end invoices. With Stripe keys set, the simulation
+runs on the real sandbox: the buyer is a test-clock customer and "month end" advances the clock.
 
 ## Stripe (sandbox)
 
@@ -19,11 +26,11 @@ Put the keys in `.env` (git ignores it):
 ```
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_PUBLISHABLE_KEY=pk_test_...
-APP_NAME=Grower
+APP_NAME=Mobers
 ```
 
 ```bash
-npm run vaani:setup-stripe   # meters, prices, Payment Link → data/vaani-stripe.json
+npm run vaani:setup-stripe   # meters, one product+price each, Payment Link → data/vaani-stripe.json (safe to re-run)
 ```
 
 ```bash
@@ -77,6 +84,13 @@ curl -X POST http://localhost:4343/v1/tasks -H "Authorization: Bearer vk_live_..
 | compare_responses | 6¢ | 4¢ | A / B / both good / both bad |
 | write_prompt | 5¢ | 3¢ | text |
 | everyday_photo | 8¢ | 5¢ | photo |
+| voice_answer | 6¢ | 4¢ | voice note |
+| video_clip | 25¢ | 15¢ | video (under ~20 s) |
+| expert_review | 60¢ | 40¢ | verdict + reason (+ rating); needs `skill` |
+
+`locale` is `hi`, `ta`, `bn` or `any` (open to everyone). `skill` gates a task to people who
+listed that profession: `medicine`, `law`, `finance`, `teaching`, `software`, `design`,
+`agriculture`, `retail`. Professions are self-declared on the phone.
 
 Also: `POST /v1/screens` (localisation check), `POST /v1/names` (pronunciation), `GET /v1/billing`.
 A monthly cap refuses work that would exceed it (402), and a failed charge pauses new work.

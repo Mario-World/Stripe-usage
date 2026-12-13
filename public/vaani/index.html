@@ -447,7 +447,7 @@ const STEPS = [
       await typeCode(`# Period ends → Stripe issues the invoices\ninvoice.created → invoice.finalized → invoice.paid`);
     }
     await ops('POST', `/demo/simulation/${S.acct.id}/close-month`);
-    const end = Date.now() + 180000;
+    const end = Date.now() + 300000;
     while (Date.now() < end) {
       const inv = (await api('GET', '/billing')).invoices.filter((i) => i.reason !== 'subscription_create');
       if (inv.length >= before + 2) break;

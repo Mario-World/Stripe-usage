@@ -273,8 +273,8 @@ label{display:block;margin:10px 0;padding:10px;border:1px solid #e3e8ee;border-r
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const { app, billing, config } = createVaaniServer();
   app.listen(config.port, () => {
-    console.log('Vaani running.');
-    console.log(`  ▶ Buyer console + demo:   ${config.publicUrl}/`);
+    console.log('Mobers running.');
+    console.log(`  ▶ Website + simulation:  ${config.publicUrl}/`);
     console.log(`  ▶ Worker app (phone):     ${config.publicUrl}/m`);
     console.log(`  billing: ${billing.mode === 'stripe' ? 'Stripe sandbox' : 'offline mock (run `npm run vaani:setup-stripe` with STRIPE_SECRET_KEY for real Stripe)'}`);
     if (config.stripeKeyWithoutSetup) console.log('  ⚠ STRIPE_SECRET_KEY is set but data/vaani-stripe.json is missing: run `npm run vaani:setup-stripe`.');

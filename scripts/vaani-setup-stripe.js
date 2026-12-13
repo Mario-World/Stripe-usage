@@ -38,22 +38,27 @@ async function meter(name, eventName) {
   });
 }
 
-let product;
-async function getProduct() {
-  if (product) return product;
-  const found = await stripe.products.search({ query: `metadata['vaani']:'core'` }).catch(() => ({ data: [] }));
-  product = found.data[0] ?? (await stripe.products.create({ name: `${appName} language work`, metadata: { vaani: 'core' } }));
-  return product;
+// One product per price, so each invoice line says what it is ("Mobers · Tasks (per cent)").
+let allProducts;
+async function productFor(lookupKey, name) {
+  // products.list, not search: search is eventually consistent and would miss a product made seconds ago.
+  allProducts ??= await stripe.products.list({ limit: 100, active: true }).autoPagingToArray({ limit: 1000 });
+  const p = allProducts.filter((x) => x.metadata?.mobers_price === lookupKey).sort((x, y) => y.created - x.created)[0];
+  if (p) return p.name === name ? p : stripe.products.update(p.id, { name });
+  return stripe.products.create({ name, metadata: { mobers_price: lookupKey } });
 }
 
 async function price(lookupKey, nickname, meterId, extra) {
-  const found = await stripe.prices.list({ lookup_keys: [lookupKey], limit: 1 });
-  if (found.data[0]) return found.data[0];
+  const product = await productFor(lookupKey, `${appName} · ${nickname}`);
+  const found = (await stripe.prices.list({ lookup_keys: [lookupKey], limit: 1 })).data[0];
+  if (found?.product === product.id) return found;
+  // New price on its own product; transfer_lookup_key moves the key off an older price.
   return stripe.prices.create({
     lookup_key: lookupKey,
+    transfer_lookup_key: Boolean(found),
     nickname,
     currency: 'usd',
-    product: (await getProduct()).id,
+    product: product.id,
     recurring: meterId ? { interval: 'month', usage_type: 'metered', meter: meterId } : { interval: 'month' },
     ...extra,
   });
@@ -65,24 +70,25 @@ for (const [k, m] of Object.entries(METERS)) {
   console.log(`meter  ${m.eventName.padEnd(24)} ${meters[k].id}`);
 }
 
-const screens = await price('vaani_screens_volume', 'Screen checks (volume tiers)', meters.screens.id, {
+const screens = await price('vaani_screens_volume', 'Translated screens checked', meters.screens.id, {
   billing_scheme: 'tiered',
   tiers_mode: 'volume',
   tiers: SCREEN_TIERS.map((t) => ({ up_to: t.upTo ?? 'inf', unit_amount: t.unitCents })),
 });
-const names = await price('vaani_names_library', 'Name pronunciation (library)', meters.names.id, { unit_amount: NAME_LIBRARY_CENTS });
-const custom = await price('vaani_names_custom', 'Name pronunciation (custom recording)', meters.customNames.id, { unit_amount: NAME_CUSTOM_CENTS });
+const names = await price('vaani_names_library', 'Name pronunciations', meters.names.id, { unit_amount: NAME_LIBRARY_CENTS });
+const custom = await price('vaani_names_custom', 'Custom name recordings', meters.customNames.id, { unit_amount: NAME_CUSTOM_CENTS });
 // Tasks are metered in cents, so one unit = $0.01 and each task type keeps its own rate.
-const tasks = await price('vaani_tasks_cents', 'Language & AI-training tasks', meters.tasks.id, { unit_amount: 1 });
+const tasks = await price('vaani_tasks_cents', 'Tasks (billed per cent of rate card)', meters.tasks.id, { unit_amount: 1 });
 // Payment Links can't sell metered prices, so the link sells a flat workspace plan and the server
 // adds the metered screens price to that subscription when checkout.session.completed arrives.
-const workspace = await price('vaani_workspace_monthly', 'Workspace (monthly)', null, { unit_amount: WORKSPACE_CENTS });
+const workspace = await price('vaani_workspace_monthly', 'Workspace', null, { unit_amount: WORKSPACE_CENTS });
 for (const p of [workspace, screens, names, custom, tasks]) console.log(`price  ${p.lookup_key.padEnd(24)} ${p.id}`);
 
 const idsFile = path.resolve('data', 'vaani-stripe.json');
 const prev = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : {};
-let link = prev.paymentLinkId ? await stripe.paymentLinks.retrieve(prev.paymentLinkId).catch(() => null) : null;
-if (!link?.active) {
+let link = prev.paymentLinkId ? await stripe.paymentLinks.retrieve(prev.paymentLinkId, { expand: ['line_items'] }).catch(() => null) : null;
+if (!link?.active || link.line_items?.data?.[0]?.price?.id !== workspace.id) {
+  if (link?.active) await stripe.paymentLinks.update(link.id, { active: false });
   link = await stripe.paymentLinks.create({
     line_items: [{ price: workspace.id, quantity: 1 }],
     billing_address_collection: 'required',
@@ -95,7 +101,6 @@ console.log(`link   ${link.url}`);
 const ids = {
   account: (await stripe.accounts.retrieve()).id,
   meters: Object.fromEntries(Object.entries(meters).map(([k, m]) => [k, m.id])),
-  productId: product?.id ?? (await getProduct()).id,
   workspacePriceId: workspace.id,
   screensPriceId: screens.id,
   namesPriceId: names.id,
