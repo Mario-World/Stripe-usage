@@ -130,7 +130,7 @@
   </div>
   <div class="facts">
     <div class="fact"><b>0 setup</b><span>Name + languages, then the first task</span></div>
-    <div class="fact"><b>1¢ – 60¢</b><span>Per task: voice, video, text, photo, expert review</span></div>
+    <div class="fact"><b>$0.01 – $0.60</b><span>Per task: voice, video, text, photo, expert review</span></div>
     <div class="fact"><b>1 charge</b><span>A month of micro-tasks, one Stripe invoice</span></div>
     <div class="fact"><b>Every cent</b><span>On the worker's phone, in a hash-chained ledger</span></div>
   </div>
@@ -161,7 +161,7 @@
       <h3><span class="s">stripe</span> Billing · test mode</h3>
       <div class="who" id="stripeWho">Meters, invoices and events</div>
       <div class="meters">
-        <div class="meter" id="m-tasks"><b>0¢</b><span>vaani_task_cents</span></div>
+        <div class="meter" id="m-tasks"><b>$0.00</b><span>vaani_task_cents</span></div>
         <div class="meter" id="m-screens"><b>0</b><span>vaani_screens_checked</span></div>
       </div>
       <div class="log" id="log"></div>
@@ -324,9 +324,9 @@ async function refreshBuyer() {
   } else {
     $('#bTotal').previousElementSibling.textContent = 'This month so far';
     $('#bTotal').textContent = money(bill.period.estimate.totalCents);
-    $('#bSub').textContent = `${u.tasks}¢ of tasks · ${u.screens} screen${u.screens === 1 ? '' : 's'} at tier 1 · + $5 workspace`;
+    $('#bSub').textContent = `${money(u.tasks)} of tasks · ${u.screens} screen${u.screens === 1 ? '' : 's'} at tier 1 · + $5 workspace`;
   }
-  $('#m-tasks b').textContent = `${u.tasks}¢`;
+  $('#m-tasks b').textContent = money(u.tasks);
   $('#m-screens b').textContent = u.screens;
   renderInvoices(bill.invoices);
 }
@@ -356,7 +356,7 @@ function listen() {
       log('i', `invoice.${data.paid ? 'paid' : 'payment_failed'} <b>${money(data.amountCents)}</b> <em>${data.kind} · ${data.reason}</em>`);
     } else if (type === 'earning') {
       const who = Object.values(phones).find((p) => p.worker === data.workerId);
-      if (who) log('w', `mobers.earning <b>+${data.cents}¢</b> → ${who.name} <em>${data.kind}</em>`);
+      if (who) log('w', `mobers.earning <b>+${money(data.cents)}</b> → ${who.name} <em>${data.kind}</em>`);
     }
     if (['usage', 'task', 'screen', 'invoice', 'earning', 'stripe_event'].includes(type)) { refreshBuyer().catch(() => {}); refreshEarned(); }
   };
@@ -389,7 +389,7 @@ const STEPS = [
     await refreshBuyer();
     await Promise.all(Object.values(phones).map(refreshFeed));
   } },
-  { t: 'Ananya in Kolkata labels a shop sign', d: 'She reads the Hindi sign and taps the answer. The buyer is charged 2¢; she earns 1¢.', run: async () => {
+  { t: 'Ananya in Kolkata labels a shop sign', d: 'She reads the Hindi sign and taps the answer. The buyer is charged $0.02; she earns $0.01.', run: async () => {
     const p = phones.a;
     await refreshFeed(p);
     await tap(p, `.task[data-id="${S.ids.shop}"]`);
@@ -405,7 +405,7 @@ const STEPS = [
     await tap(p, '#send');
     await waitBackToFeed(p);
   } },
-  { t: 'Ananya judges two AI answers', d: 'Preference data for training an assistant in Hindi: pick the better answer and say why. 6¢ to the buyer, 4¢ to her.', run: async () => {
+  { t: 'Ananya judges two AI answers', d: 'Preference data for training an assistant in Hindi: pick the better answer and say why. $0.06 to the buyer, $0.04 to her.', run: async () => {
     const p = phones.a;
     await refreshFeed(p);
     await tap(p, `.task[data-id="${S.ids.cmp}"]`);
@@ -414,7 +414,7 @@ const STEPS = [
     await tap(p, '#send');
     await waitBackToFeed(p);
   } },
-  { t: 'Ananya is also a nurse: she reviews an AI health answer', d: 'Expert tasks only reach people who list that profession. She marks it unsafe and says why. 60¢ to the buyer, 40¢ to her.', run: async () => {
+  { t: 'Ananya is also a nurse: she reviews an AI health answer', d: 'Expert tasks only reach people who list that profession. She marks it unsafe and says why. $0.60 to the buyer, $0.40 to her.', run: async () => {
     const p = phones.a;
     await refreshFeed(p);
     await tap(p, `.task[data-id="${S.ids.med}"]`);
@@ -436,7 +436,7 @@ const STEPS = [
     await refreshBuyer();
     flash('#m-tasks'); flash('#m-screens');
     const b = await api('GET', '/billing');
-    await typeCode(`GET /v1/billing\n\nusage this month:\n  tasks    ${b.period.usage.tasks}¢   (2 + 2 + 6 + 60)\n  screens  ${b.period.usage.screens}     (tier 1: $0.08 each up to 1,000)\nledger    ${b.ledger.events} events, hash chain ${b.ledger.valid ? 'valid ✓' : 'BROKEN'}`);
+    await typeCode(`GET /v1/billing\n\nusage this month:\n  tasks    ${money(b.period.usage.tasks)}   ($0.02 + $0.02 + $0.06 + $0.60)\n  screens  ${b.period.usage.screens}     (tier 1: $0.08 each up to 1,000)\nledger    ${b.ledger.events} events, hash chain ${b.ledger.valid ? 'valid ✓' : 'BROKEN'}`);
   } },
   { t: 'Month end: one charge, not a hundred', d: 'Stripe invoices the month and charges the card on file. Each line is a meter.', run: async () => {
     const before = (await api('GET', '/billing')).invoices.filter((i) => i.reason !== 'subscription_create').length;
@@ -510,7 +510,7 @@ async function restart() {
   if (MODE === 'mock') await ops('POST', '/demo/reset').catch(() => {});
   Object.assign(S, { key: null, acct: null, ids: {}, step: -1 });
   $('#log').innerHTML = ''; $('#invoices').innerHTML = ''; $('#btasks').innerHTML = '';
-  $('#code').textContent = '# Waiting to start…'; $('#bTotal').textContent = '$0.00'; $('#m-tasks b').textContent = '0¢'; $('#m-screens b').textContent = '0';
+  $('#code').textContent = '# Waiting to start…'; $('#bTotal').textContent = '$0.00'; $('#m-tasks b').textContent = '$0.00'; $('#m-screens b').textContent = '0';
   $('#buyerWho').textContent = 'Lingua QA GmbH, Berlin · not signed up yet';
   $('#ea').textContent = ''; $('#ek').textContent = '';
   $('#capN').textContent = '▶'; $('#capT').textContent = 'Press play'; $('#capD').textContent = 'A QA team in Berlin posts work; two people in India do it on their phones; Stripe bills it.';
@@ -527,9 +527,9 @@ async function restart() {
   $('#stripeWho').textContent = MODE === 'stripe' ? 'Real sandbox: meters, invoices, events' : 'Offline mock with Stripe-shaped events';
   const pricing = await req('GET', '/v1/pricing');
   $('#skills').innerHTML = 'Professions workers can list: ' + Object.values(pricing.skills ?? {}).map((v) => `<span class="tag">${esc(v)}</span>`).join(' ');
-  $('#tgrid').innerHTML = Object.entries(pricing.tasks).map(([k, v]) => `<div class="tcard"><div class="ic">${ICON[k] ?? '•'}</div><b>${esc(v.label)}</b><div class="p">Buyer <strong>${Math.round(v.unit_usd * 100)}¢</strong> · worker <strong>${Math.round(v.worker_usd * 100)}¢</strong> · ${{ text: 'text', rating: 'rating', audio: 'voice', choice: 'tap', photo: 'photo', video: 'video', review: 'expert' }[v.response] ?? v.response}</div></div>`).join('')
-    + `<div class="tcard"><div class="ic">📱</div><b>Check a translated app screen</b><div class="p">Buyer <strong>8¢ → 4¢</strong> by volume · worker <strong>5¢</strong></div></div>`
-    + `<div class="tcard"><div class="ic">🗣️</div><b>Say a name the right way</b><div class="p">Buyer <strong>5¢</strong> (library) or <strong>40¢</strong> · worker <strong>20¢</strong> + 3¢ check</div></div>`;
+  $('#tgrid').innerHTML = Object.entries(pricing.tasks).map(([k, v]) => `<div class="tcard"><div class="ic">${ICON[k] ?? '•'}</div><b>${esc(v.label)}</b><div class="p">Buyer <strong>$${v.unit_usd.toFixed(2)}</strong> · worker <strong>$${v.worker_usd.toFixed(2)}</strong> · ${{ text: 'text', rating: 'rating', audio: 'voice', choice: 'tap', photo: 'photo', video: 'video', review: 'expert' }[v.response] ?? v.response}</div></div>`).join('')
+    + `<div class="tcard"><div class="ic">📱</div><b>Check a translated app screen</b><div class="p">Buyer <strong>$0.08 → $0.04</strong> by volume · worker <strong>$0.05</strong></div></div>`
+    + `<div class="tcard"><div class="ic">🗣️</div><b>Say a name the right way</b><div class="p">Buyer <strong>$0.05</strong> (library) or <strong>$0.40</strong> · worker <strong>$0.20</strong> + $0.03 check</div></div>`;
   renderDots();
   loadPhones();
   listen();
