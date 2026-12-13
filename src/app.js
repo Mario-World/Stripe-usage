@@ -27,7 +27,7 @@ export function buildApp(config, { log = console.log } = {}) {
 }
 
 // First run: a sensible default mandate so new agents are capped from their first request.
-function seed(app) {
+export function seed(app) {
   const s = app.store.state;
   if (!s.mandates.length) {
     app.upsertMandate({

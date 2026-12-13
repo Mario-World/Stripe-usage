@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgentPay · Live demo</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/demo.css" />
+</head>
+<body class="demo">
+  <header>
+    <div class="brand"><span class="logo">◆</span> AgentPay <small>live demo</small></div>
+    <div class="badges" id="badges"></div>
+    <div class="top-actions">
+      <a href="/" target="_blank" rel="noopener" class="ghost">Open dashboard ↗</a>
+      <button id="resetBtn" class="secondary">Reset demo</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <h1>Every AI agent should have an <em>accountable identity</em>, a <em>delegated budget</em>, and a <em>verifiable ledger</em>.</h1>
+    <div class="primitives">
+      <div class="prim" id="primIdentity">
+        <div class="prim-k">1 · Identity</div>
+        <div class="prim-q">Who is consuming?</div>
+        <div class="prim-v" id="pvIdentity">no agent yet</div>
+      </div>
+      <div class="prim" id="primBudget">
+        <div class="prim-k">2 · Budget</div>
+        <div class="prim-q">What is it authorized to consume?</div>
+        <div class="prim-v" id="pvBudget">–</div>
+        <div class="gauge"><div id="pvBudgetBar"></div></div>
+      </div>
+      <div class="prim" id="primLedger">
+        <div class="prim-k">3 · Ledger</div>
+        <div class="prim-q">What did it actually consume?</div>
+        <div class="prim-v" id="pvLedger">0 events</div>
+      </div>
+    </div>
+  </section>
+
+  <main class="stage-wrap">
+    <nav class="steps" id="steps"></nav>
+
+    <section class="stage">
+      <div class="stage-head">
+        <div class="stage-num" id="stageNum"></div>
+        <div>
+          <h2 id="stageTitle"></h2>
+          <p id="stageLead" class="lead"></p>
+        </div>
+      </div>
+      <div class="stage-actions">
+        <button id="runBtn" class="run">▶ Run this step</button>
+        <button id="nextBtn" class="secondary">Next step →</button>
+        <span id="stageStatus" class="muted"></span>
+      </div>
+      <div id="visual" class="visual"></div>
+      <div class="stripe-note" id="stripeNote"></div>
+    </section>
+
+    <aside class="ticker card">
+      <h3>Live events</h3>
+      <ul id="ticker"></ul>
+    </aside>
+  </main>
+
+  <script src="/demo.js" type="module"></script>
+</body>
+</html>

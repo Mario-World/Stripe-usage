@@ -2,7 +2,8 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
-import { buildApp } from './app.js';
+import { buildApp, seed } from './app.js';
+import { emptyState } from './store.js';
 import { HttpError } from './service.js';
 import { mockCheckoutPage, mockInvoicePage } from './mock-pages.js';
 
@@ -126,6 +127,40 @@ export function createServer(config = loadConfig(), opts = {}) {
       app.listeners.delete(send);
     });
   });
+  // Demo controls (offline mock mode only): reset everything, and simulate tampering with a past
+  // ledger entry so the audience can watch verification catch it.
+  api.post('/demo/reset', wrap(async (req, res) => {
+    if (billing.mode !== 'mock') throw new HttpError(403, 'mock_only', 'Reset is only available in offline mock mode.');
+    app.store.state = emptyState();
+    app.store.state.mock = { customers: {}, sessions: {}, invoices: {}, subs: {} };
+    app.ledger.reservations.clear();
+    seed(app);
+    app.store.save();
+    app.notify('reset', {});
+    res.json({ ok: true });
+  }));
+  api.post('/demo/tamper', wrap(async (req, res) => {
+    if (billing.mode !== 'mock') throw new HttpError(403, 'mock_only', 'Tamper simulation is only available in offline mock mode.');
+    const usage = app.store.state.usage;
+    if (!usage.length) throw new HttpError(409, 'empty', 'No ledger entries yet.');
+    const target = usage[Math.min(usage.length - 1, Number(req.body.index ?? 1))];
+    if (req.body.restore) {
+      if (target.tamperedFrom != null) {
+        target.costMicros = target.tamperedFrom;
+        delete target.tamperedFrom;
+      }
+    } else if (target.tamperedFrom == null) {
+      target.tamperedFrom = target.costMicros;
+      target.costMicros = 1; // "someone quietly rewrote a past charge"
+    }
+    app.store.save();
+    res.json({ target: target.id, verify: app.ledger.verify() });
+  }));
+  api.get('/ledger', (req, res) => {
+    const limit = Math.min(200, Number(req.query.limit) || 30);
+    res.json({ chain: app.ledger.verify(), events: app.store.state.usage.slice(-limit) });
+  });
+
   server.use('/api', api);
 
   // ---------- Offline stand-ins for Stripe-hosted pages (mock mode only) ----------
@@ -151,11 +186,12 @@ export function createServer(config = loadConfig(), opts = {}) {
   }
 
   // ---------- Dashboard ----------
-  server.get('/', (req, res, next) => {
+  server.get(['/', '/demo', '/demo.html'], (req, res, next) => {
     // Single-user demo: the dashboard gets the owner session cookie. Replace with real login.
     res.cookie('ap_owner', config.ownerToken, { httpOnly: true, sameSite: 'strict' });
     next();
   });
+  server.get('/demo', (req, res) => res.sendFile(path.join(here, '..', 'public', 'demo.html')));
   server.use(express.static(path.join(here, '..', 'public')));
 
   server.use((err, req, res, _next) => {
@@ -178,7 +214,9 @@ function parseCookie(header = '') {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const { server, billing, agent, config } = createServer();
   server.listen(config.port, () => {
-    console.log(`AgentPay running at ${config.publicUrl}`);
+    console.log(`AgentPay running.`);
+    console.log(`  ▶ Demo stage:  ${config.publicUrl}/demo`);
+    console.log(`  ▶ Dashboard:   ${config.publicUrl}/`);
     console.log(`  billing: ${billing.mode === 'stripe' ? 'Stripe (sandbox keys)' : 'offline mock (set STRIPE_SECRET_KEY for real Stripe)'}`);
     console.log(`  personal agent: ${agent.mode === 'claude' ? 'Claude' : 'rule-based (set ANTHROPIC_API_KEY for Claude)'}`);
     console.log(`  AI upstream: ${config.openrouterKey ? 'OpenRouter' : 'simulator (set OPENROUTER_API_KEY for real models)'}`);

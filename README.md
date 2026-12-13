@@ -26,7 +26,24 @@ npm install
 npm start
 ```
 
-Open http://localhost:4242. With no keys set, AgentPay runs fully offline: a built-in mock of Stripe (same flows and webhook events, with test-card pages), simulated models, and a rule-based personal agent.
+Open **http://localhost:4242/demo** for the guided live demo (10 steps, one click each; arrow keys and Enter work too; **Reset demo** starts over). Open http://localhost:4242 for the full dashboard. With no keys set, AgentPay runs fully offline: a built-in mock of Stripe (same flows and webhook events, with test-card pages), simulated models, and a rule-based personal agent.
+
+### Demo stage (`/demo`)
+
+| # | Step | What the audience sees |
+|---|---|---|
+| 1 | Identity | The agent's ID card: id, owner, status, the mandate it spends under |
+| 2 | Budget | The owner's rules as tiles; the agent's attempt to change them is refused |
+| 3 | Stripe Checkout | Save a card once (setup mode, opens in a new tab) |
+| 4 | Meter | 8 Haiku calls metered to the micro-dollar, progress toward the $5 charge |
+| 5 | Approve | HTTP 402 → owner notification → Approve/Deny → retry succeeds; approval is single-use |
+| 6 | Cap | 25 concurrent calls against $0.10 of budget: green/red grid, "cap held" |
+| 7 | Ledger | Hash-linked blocks; "Quietly rewrite a past charge" turns the chain red at that entry; Restore |
+| 8 | Settle | Usage climbs to $5 → one Stripe invoice and card charge covering every call |
+| 9 | Earn | Chat: log hours → invoice → owner approves → client pays → net earnings |
+| 10 | Recap | Totals for the three primitives and the Stripe products used |
+
+Reset and tamper simulation are available in offline mode only.
 
 In a second terminal, play the whole story (identity, budget, approval, burst against a cap, verified ledger, client invoice paid):
 
