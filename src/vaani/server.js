@@ -7,6 +7,7 @@ import { Store } from '../store.js';
 import { Vaani, HttpError, vaaniEmptyState } from './service.js';
 import { VaaniStripe, VaaniMock, MetronomeMirror } from './billing.js';
 import { SAMPLE_SCREENS, SAMPLE_TASKS } from './samples.js';
+import { LedgerPayouts, StripeConnectPayouts } from './payouts.js';
 import { SCREEN_TIERS, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, TASK_TYPES, DEFAULT_NAMES_THRESHOLD_CENTS } from './pricing.js';
 import { LOCALES, ISSUE_TYPES } from './checks.js';
 
@@ -23,6 +24,8 @@ export function loadVaaniConfig(env = process.env) {
     stripe: env.STRIPE_SECRET_KEY && ids ? { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET, ids } : null,
     stripeKeyWithoutSetup: Boolean(env.STRIPE_SECRET_KEY && !ids),
     metronome: env.METRONOME_API_KEY ? { apiKey: env.METRONOME_API_KEY } : null,
+    payoutCurrency: env.PAYOUT_CURRENCY ?? 'usd',
+    stripeConnect: /^(on|1|true)$/i.test(env.STRIPE_CONNECT ?? ''),
   };
 }
 
@@ -36,6 +39,42 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
     ? new VaaniStripe({ ...config.stripe, publicUrl: config.publicUrl })
     : new VaaniMock({ publicUrl: config.publicUrl, store, emit: (e) => vaani.handleEvent(e) });
   vaani = new Vaani({ store, billing, audioDir: path.join(config.dataDir, 'audio'), metronome: config.metronome ? new MetronomeMirror(config.metronome) : null, log });
+
+  // Worker payouts: Stripe Connect when the platform has it, otherwise a ledger the vendor pays from.
+  vaani.payouts = new LedgerPayouts({ store, publicUrl: config.publicUrl, log });
+  const background = [];
+  if (billing.mode === 'stripe') {
+    StripeConnectPayouts.detect(billing.stripe, config.stripeConnect).then((d) => {
+      if (d.ok) {
+        vaani.payouts = new StripeConnectPayouts({ stripe: billing.stripe, platformCountry: d.country, currency: config.payoutCurrency, store, publicUrl: config.publicUrl, log });
+        log('  payouts: Stripe Connect (Express accounts, batched transfers)');
+      } else {
+        log(`  payouts: ledger only (Stripe Connect not available: ${d.reason.split('.')[0]})`);
+      }
+    });
+    // No webhook secret means no public URL: read the same events from Stripe's Events API.
+    if (!config.stripe.webhookSecret) {
+      store.state.stripeCursor ??= Math.floor(Date.now() / 1000) - 3600;
+      let busy = false;
+      const poll = async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          for (const ev of await billing.pollEvents(store.state.stripeCursor)) {
+            await vaani.handleEvent(ev).catch((e) => log('event failed', ev.type, e.message));
+            store.state.stripeCursor = Math.max(store.state.stripeCursor, ev.created);
+          }
+          store.save();
+        } catch (e) {
+          log('event poll failed', e.message);
+        } finally {
+          busy = false;
+        }
+      };
+      background.push(setInterval(poll, config.pollMs ?? 4000));
+      poll();
+    }
+  }
   const app = express();
   const here = path.dirname(fileURLToPath(import.meta.url));
   const pub = path.join(here, '..', '..', 'public', 'vaani');
@@ -109,6 +148,8 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
   });
   m.get('/me', (req, res) => res.json(vaani.workerSummary(req.worker.id)));
   m.get('/feed', (req, res) => res.json(vaani.workerFeed(req.worker.id)));
+  m.get('/payouts', (req, res) => res.json(vaani.payouts.status(req.worker)));
+  m.post('/payouts/onboard', wrap(async (req, res) => res.json(await vaani.payouts.onboard(req.worker, req.body))));
   m.get('/elsewhere', (req, res) => res.json(vaani.elsewhereFor(req.worker.id)));
   m.get('/screens/:id', (req, res) => {
     const x = store.state.screens.find((s) => s.id === req.params.id);
@@ -138,6 +179,8 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
   ops.get('/accounts', (req, res) => res.json(store.state.accounts.map((a) => vaani.publicAccount(a))));
   ops.post('/accounts/:id/close-month', wrap(async (req, res) => res.json(await vaani.closeMonth(vaani.account(req.params.id)))));
   ops.get('/workers', (req, res) => res.json(store.state.reviewers.map((w) => vaani.workerSummary(w.id))));
+  ops.post('/payouts/run', wrap(async (req, res) => res.json(await vaani.payouts.run())));
+  ops.get('/stripe/events', (req, res) => res.json((store.state.stripeEvents ?? []).slice().reverse()));
   ops.post('/sources/import', wrap(async (req, res) => res.json(vaani.importListings(req.body.listings ?? req.body))));
   ops.get('/sources', (req, res) => res.json(store.state.opportunities ?? []));
   ops.get('/samples', (req, res) => res.json({ screens: SAMPLE_SCREENS, tasks: SAMPLE_TASKS }));
@@ -189,7 +232,7 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
     res.status(status).json({ error: { code: err.code ?? 'internal', message: err.message, ...(err.extra ?? {}) } });
   });
 
-  return { app, vaani, billing, store, config };
+  return { app, vaani, billing, store, config, stop: () => background.forEach(clearInterval) };
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

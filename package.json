@@ -12,7 +12,9 @@
     "test": "node --test test/*.test.js",
     "mcp": "node src/mcp.js",
     "vaani": "node --env-file-if-exists=.env src/vaani/server.js",
-    "vaani:scrape": "node scripts/vaani-scrape-sources.js"
+    "vaani:scrape": "node scripts/vaani-scrape-sources.js",
+    "vaani:setup-stripe": "node --env-file-if-exists=.env scripts/vaani-setup-stripe.js",
+    "vaani:e2e": "node --env-file-if-exists=.env scripts/vaani-stripe-e2e.js"
   },
   "engines": {
     "node": ">=20"

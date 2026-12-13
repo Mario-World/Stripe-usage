@@ -55,7 +55,7 @@
   @keyframes pulse { 50% { box-shadow:0 0 0 14px #c1121f33; } }
   .stars { display:flex; justify-content:center; gap:6px; font-size:36px; }
   .stars span { cursor:pointer; color:#ccd; } .stars span.on { color:#f4a100; }
-  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 18px; border-radius:12px; z-index:20; max-width:90vw; box-shadow:0 6px 20px #0003; }
+  .toast { pointer-events:none; position:fixed; left:50%; bottom:calc(64px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 18px; border-radius:12px; z-index:20; max-width:90vw; box-shadow:0 6px 20px #0003; }
   .toast.err { background:var(--bad); }
   nav.tabs { position:fixed; bottom:0; left:0; right:0; display:flex; background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:6; }
   nav.tabs a { flex:1; text-align:center; padding:12px 0; color:var(--muted); text-decoration:none; font-size:13px; }
@@ -111,6 +111,7 @@ async function call(method, path, body) {
 }
 
 function toast(msg, err) {
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
   const t = document.createElement('div');
   t.className = 'toast' + (err ? ' err' : '');
   t.textContent = msg;
@@ -370,12 +371,23 @@ async function elsewhereView() {
 
 const KIND = { screen_check: 'Screen check', record_name: 'Name recording', verify_name: 'Name check', task: 'Task', ...TASK_TITLES };
 async function earningsView() {
-  const s = await refreshEarn();
+  const [s, po] = await Promise.all([refreshEarn(), call('GET', '/payouts')]);
+  const payoutCard = po.mode === 'stripe_connect'
+    ? (po.payoutsEnabled
+        ? `<div class="card"><b>Payouts on</b><p class="muted">Paid to your bank through Stripe whenever you're owed ${money(po.minCents)} or more. Owed now: <b>${money(po.owedCents)}</b></p></div>`
+        : `<div class="card"><b>Get paid to your bank</b><p class="muted">Takes about 3 minutes on Stripe's secure page: ID and bank details. We never see them. Paid out once you're owed ${money(po.minCents)}.</p><button id="onboard">Set up payouts</button></div>`)
+    : `<div class="card"><b>Owed to you: ${money(po.owedCents)}</b><p class="muted">Your vendor pays this at month end.</p></div>`;
   view.innerHTML = `
     <h1>${money(s.earnedCents)}</h1>
     <p class="sub">${s.tasksDone} tasks · ${money(s.earnedTodayCents)} today</p>
+    ${payoutCard}
     <div class="card ledger"><b>Recent</b>${s.recent.length ? s.recent.map((e) => `<div><span>${KIND[e.kind] ?? e.kind}<br><span class="muted">${new Date(e.ts).toLocaleString()}</span></span><b>+${money(e.cents)}</b></div>`).join('') : '<p class="muted">Nothing yet. Do a task!</p>'}</div>
-    <p class="muted">${esc(s.payout)}</p>`;
+    ${po.paidOut.length ? `<div class="card ledger"><b>Paid out</b>${po.paidOut.map((p) => `<div><span>${new Date(p.ts).toLocaleDateString()} · ${p.status}</span><b>${money(p.cents)}</b></div>`).join('')}</div>` : ''}`;
+  if ($('#onboard')) $('#onboard').onclick = guard(async () => {
+    $('#onboard').disabled = true;
+    const r = await call('POST', '/payouts/onboard', { country: 'IN' });
+    location.href = r.url;
+  });
 }
 
 async function meView() {

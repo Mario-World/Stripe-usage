@@ -1,4 +1,95 @@
-# AgentPay
+# Vaani (Grower): language and AI-training tasks from a phone, billed per task through Stripe
+
+Buyers abroad post small language tasks through an API: check translated app screens, get Indian
+names pronounced by native speakers, translate, transcribe, label pictures, compare AI answers,
+take everyday photos. Native speakers in India do them on their phones with no setup: open `/m`,
+type a name, tap your languages, start. Each finished task is a few cents, metered to Stripe
+Billing (and mirrored to Metronome), and charged together.
+
+```bash
+npm install
+npm run vaani            # offline mock: http://localhost:4343/m on your phone, no keys
+npm test
+```
+
+## Stripe (sandbox)
+
+Put the keys in `.env` (git ignores it):
+
+```
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_PUBLISHABLE_KEY=pk_test_...
+APP_NAME=Grower
+```
+
+```bash
+npm run vaani:setup-stripe   # meters, prices, Payment Link → data/vaani-stripe.json
+```
+
+```bash
+npm run vaani:e2e            # real sandbox: signup charge, phone work, test clock month end, invoices
+```
+
+```bash
+npm run vaani                # server now bills through Stripe
+```
+
+Behind an HTTPS proxy, prefix the commands with `NODE_USE_ENV_PROXY=1`.
+
+| Stripe product | Used for |
+|---|---|
+| Payment Links | Buyer signup: a flat $5/month workspace plan (Payment Links can't sell metered prices) |
+| Billing meters | `vaani_screens_checked`, `vaani_names_delivered`, `vaani_custom_names`, `vaani_task_cents` |
+| Volume-tiered metered price | Screens: 8¢ up to 1,000 a month, 6¢ to 5,000, then 4¢, all at the tier reached |
+| Billing thresholds | Names and tasks charge the card whenever the threshold (default $20) adds up |
+| Meter event adjustments | A disputed pronunciation is cancelled off the bill |
+| Events API / webhooks | `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`; polled when no public webhook URL |
+| Test clocks | `vaani:e2e` advances a month so Stripe issues and charges the real invoices |
+| Connect (Express + Transfers) | Worker payouts in batches of $1+, once Connect is on (`STRIPE_CONNECT=on`) |
+
+Verified on the sandbox: $5.00 signup charge, then at month end $5.08 (workspace + 1 screen at
+tier 1) and $0.16 (the phone tasks at rate card), all paid and recorded from Stripe events.
+
+**Worker payouts.** Each worker earns per task and sees every cent on their phone. With Connect on,
+a worker taps "Set up payouts", finishes Stripe's hosted onboarding, and is paid by Transfer once
+owed $1 or more. Connect is invite-only for Indian Stripe accounts, so until it is on, earnings are
+an owed balance the QA vendor pays by payroll (`POST /api/payouts/run` lists what is owed).
+
+**Indian account notes.** First card charges need 3-D Secure, which the buyer completes on the
+hosted Payment Link page; the Payment Link collects the billing address export payments need.
+
+## Buyer API
+
+```bash
+curl -X POST http://localhost:4343/v1/tasks -H "Authorization: Bearer vk_live_..." \
+  -H 'content-type: application/json' \
+  -d '{"type":"label_image","locale":"hi","items":[{"prompt":"What shop is this?","image_url":"https://example.com/shop.jpg","options":["Pharmacy","Grocery","Bank"]}],"callback_url":"https://you.example/hook"}'
+```
+
+| type | buyer | worker | answer |
+|---|---|---|---|
+| translate | 3¢ | 2¢ | text |
+| rate_translation | 2¢ | 1¢ | 1 to 5 |
+| transcribe | 6¢ | 4¢ | text |
+| record_phrase | 4¢ | 3¢ | audio |
+| label_image | 2¢ | 1¢ | choice |
+| classify_text | 2¢ | 1¢ | choice |
+| compare_responses | 6¢ | 4¢ | A / B / both good / both bad |
+| write_prompt | 5¢ | 3¢ | text |
+| everyday_photo | 8¢ | 5¢ | photo |
+
+Also: `POST /v1/screens` (localisation check), `POST /v1/names` (pronunciation), `GET /v1/billing`.
+A monthly cap refuses work that would exceed it (402), and a failed charge pauses new work.
+
+## Elsewhere
+
+The phone app also lists outside AI-training platforms (how you join, how they pay, phone or not).
+`npm run vaani:scrape -- --post` reads their public listing pages (robots.txt respected) when the
+network allows those hosts.
+
+---
+
+# AgentPay (earlier project in this repo)
 
 > **Every AI agent should have an accountable economic identity, a delegated spending authority, and a verifiable usage ledger.**
 

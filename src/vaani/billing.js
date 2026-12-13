@@ -4,9 +4,9 @@
 //   2. Name pronunciations: metered per name, with a BILLING THRESHOLD, so the card is charged
 //      whenever $20 of names add up, and the rest at month end.
 // Splitting them keeps the threshold invoice from resetting the screens' volume tier mid-month.
-import Stripe from 'stripe';
+import { makeStripe } from './stripe-client.js';
 import { newId } from '../store.js';
-import { METERS, screensAmountCents, screenTierFor, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS } from './pricing.js';
+import { METERS, screensAmountCents, screenTierFor, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, WORKSPACE_CENTS } from './pricing.js';
 
 // Optional mirror of every usage event to Metronome (same transaction id as the Stripe meter
 // identifier), so Metronome commits/credits can run on the same stream.
@@ -28,7 +28,7 @@ export class MetronomeMirror {
 
 export class VaaniStripe {
   constructor({ secretKey, webhookSecret, ids, publicUrl }) {
-    this.stripe = new Stripe(secretKey);
+    this.stripe = makeStripe(secretKey);
     this.webhookSecret = webhookSecret;
     this.ids = ids; // from scripts/vaani-setup-stripe.js
     this.publicUrl = publicUrl;
@@ -44,6 +44,10 @@ export class VaaniStripe {
 
   async activate({ session, namesThresholdCents }) {
     const sub = await this.stripe.subscriptions.retrieve(session.subscription);
+    // The Payment Link sold the flat workspace plan; put the metered, volume-tiered screens price on it.
+    if (!sub.items.data.some((i) => i.price.id === this.ids.screensPriceId)) {
+      await this.stripe.subscriptionItems.create({ subscription: sub.id, price: this.ids.screensPriceId });
+    }
     const paymentMethod = typeof sub.default_payment_method === 'string' ? sub.default_payment_method : sub.default_payment_method?.id;
     const names = await this.stripe.subscriptions.create({
       customer: session.customer,
@@ -85,6 +89,14 @@ export class VaaniStripe {
 
   constructEvent(raw, sig) {
     return this.stripe.webhooks.constructEvent(raw, sig, this.webhookSecret);
+  }
+
+  // No public URL for webhooks (local dev, sandboxes): read the same events from the Events API.
+  // Every event still goes through handleEvent, which de-duplicates by event id.
+  async pollEvents(sinceUnix) {
+    const types = ['checkout.session.completed', 'invoice.paid', 'invoice.payment_failed', 'account.updated'];
+    const res = await this.stripe.events.list({ created: { gt: sinceUnix }, types, limit: 100 });
+    return res.data.reverse(); // oldest first
   }
 }
 
@@ -172,7 +184,10 @@ export class VaaniMock {
     if (sub.kind === 'screens') {
       const n = sub.usage.screens;
       const t = screenTierFor(Math.max(n, 1));
-      return [{ description: `${n} translated screens checked × $${(t.unitCents / 100).toFixed(2)} (volume tier ${t.index + 1})`, amountCents: screensAmountCents(n), quantity: n }];
+      return [
+        { description: 'Workspace (monthly)', amountCents: WORKSPACE_CENTS, quantity: 1 },
+        { description: `${n} translated screens checked × $${(t.unitCents / 100).toFixed(2)} (volume tier ${t.index + 1})`, amountCents: screensAmountCents(n), quantity: n },
+      ].filter((l) => l.quantity > 0);
     }
     return [
       { description: `${sub.usage.names} name pronunciations × $${(NAME_LIBRARY_CENTS / 100).toFixed(2)}`, amountCents: sub.usage.names * NAME_LIBRARY_CENTS, quantity: sub.usage.names },

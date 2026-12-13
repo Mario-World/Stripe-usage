@@ -672,6 +672,16 @@ export class Vaani {
   async handleEvent(event) {
     if (this.s.processedEvents.includes(event.id)) return { duplicate: true };
     this.s.processedEvents.push(event.id);
+    if (this.s.processedEvents.length > 5000) this.s.processedEvents.splice(0, 1000);
+    this.s.stripeEvents ??= [];
+    if (!this.s.stripeEvents.some((e) => e.id === event.id)) this.s.stripeEvents.push({ id: event.id, type: event.type, ts: now() });
+    if (this.s.stripeEvents.length > 200) this.s.stripeEvents.shift();
+    this.notify('stripe_event', { id: event.id, type: event.type });
+    if (event.type === 'account.updated' && this.payouts) {
+      this.payouts.onAccountUpdated(event.data.object);
+      this.store.save();
+      return { ok: true };
+    }
     const o = event.data.object;
     if (event.type === 'checkout.session.completed' && o.mode === 'subscription' && o.client_reference_id) {
       const a = this.s.accounts.find((x) => x.id === o.client_reference_id);
@@ -680,13 +690,26 @@ export class Vaani {
         Object.assign(a, { stripeCustomerId: r.customerId, screensSubscriptionId: r.screensSubscriptionId, namesSubscriptionId: r.namesSubscriptionId, status: 'active' });
         this.audit('stripe', 'account.activated', { id: a.id });
         this.notify('account', this.publicAccount(a));
+        // Stripe sends the signup invoice's invoice.paid before checkout.session.completed: replay it now.
+        const early = (this.s.unmatchedInvoiceEvents ?? []).filter((e) => e.data.object.customer === r.customerId);
+        this.s.unmatchedInvoiceEvents = (this.s.unmatchedInvoiceEvents ?? []).filter((e) => !early.includes(e));
+        for (const e of early) {
+          this.s.processedEvents = this.s.processedEvents.filter((id) => id !== e.id);
+          await this.handleEvent(e);
+        }
       }
     } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
       const a = this.s.accounts.find((x) => x.stripeCustomerId === o.customer);
-      if (a) {
+      if (!a) {
+        this.s.unmatchedInvoiceEvents ??= [];
+        this.s.unmatchedInvoiceEvents.push(event);
+        if (this.s.unmatchedInvoiceEvents.length > 200) this.s.unmatchedInvoiceEvents.shift();
+      } else {
         const paid = event.type === 'invoice.paid';
-        const kind = o.subscription === a.namesSubscriptionId ? 'names' : 'screens';
-        this.s.invoices.push({ id: newId('vinv'), accountId: a.id, stripeInvoiceId: o.id, kind, reason: o.billing_reason, amountCents: paid ? o.amount_paid : o.amount_due, status: paid ? 'paid' : 'failed', lines: o.lines?.data ?? o.lines ?? [], ts: now() });
+        // Newer API versions moved invoice.subscription to invoice.parent.subscription_details.
+        const subId = o.subscription ?? o.parent?.subscription_details?.subscription ?? null;
+        const kind = subId === a.namesSubscriptionId ? 'names' : 'screens';
+        this.s.invoices.push({ id: newId('vinv'), accountId: a.id, stripeInvoiceId: o.id, kind, reason: o.billing_reason, amountCents: paid ? o.amount_paid : o.amount_due, status: paid ? 'paid' : 'failed', lines: (o.lines?.data ?? o.lines ?? []).map((l) => ({ description: l.description, amountCents: l.amountCents ?? l.amount })), ts: now() });
         if (paid && kind === 'names') a.namesSinceChargeCents = 0;
         if (!paid) a.status = 'past_due'; // Rule: if we can't collect, new work pauses.
         else if (a.status === 'past_due') a.status = 'active';

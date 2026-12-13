@@ -12,6 +12,10 @@ export const SCREEN_TIERS = [
 export const NAME_LIBRARY_CENTS = 5; // already in the native-speaker library
 export const NAME_CUSTOM_CENTS = 40; // recorded on request by a native speaker
 
+// Flat monthly workspace fee: what the signup Payment Link sells (Payment Links can't sell metered
+// prices), and the subscription the metered screens price is then added to.
+export const WORKSPACE_CENTS = 500;
+
 export const DEFAULT_NAMES_THRESHOLD_CENTS = 2000; // charge the card once $20 of names add up
 
 export const METERS = {

@@ -149,7 +149,7 @@ test('billing threshold charges names+tasks together; month close bills screens 
   await tick();
   b = (await api('GET', '/billing')).body;
   const screens = b.invoices.find((i) => i.kind === 'screens');
-  assert.equal(screens.amountCents, 8);
+  assert.equal(screens.amountCents, 500 + 8); // workspace fee + 1 screen at tier 1
   assert.equal(b.period.usage.screens, 0);
   assert.equal(b.ledger.valid, true);
 });
@@ -202,4 +202,26 @@ test('Elsewhere: seeded outside platforms, imports de-duplicate, phone-friendly 
   const list = (await worker('rev_ananya', 'GET', '/elsewhere')).body;
   assert.equal(list[0].title, 'Bengali audio transcription reviewer');
   assert.equal(list[0].matchesLanguage, true);
+});
+
+test('payouts: without Connect, earnings are an owed balance and onboarding says why', async () => {
+  const po = (await worker('rev_meera', 'GET', '/payouts')).body;
+  assert.equal(po.mode, 'ledger');
+  assert.ok(po.owedCents > 0);
+  const ob = await worker('rev_meera', 'POST', '/payouts/onboard', { country: 'IN' });
+  assert.equal(ob.status, 409);
+  assert.equal(ob.body.error.code, 'payouts_not_available');
+  const run = (await ops('POST', '/payouts/run', {})).body;
+  assert.ok(run.owed.some((o) => o.workerId === 'rev_meera' && o.owedCents === po.owedCents));
+});
+
+test('the signup invoice that Stripe sends before checkout.session.completed is kept and replayed', async () => {
+  const r = (await ops('POST', '/accounts', { name: 'Early Bird' })).body;
+  await ctx.vaani.handleEvent({ id: 'evt_early_1', type: 'invoice.paid', data: { object: { id: 'in_1', customer: 'cus_early', amount_paid: 500, amount_due: 500, billing_reason: 'subscription_create', lines: { data: [{ description: 'Workspace', amount: 500 }] } } } });
+  ctx.vaani.billing.activate = async () => ({ customerId: 'cus_early', screensSubscriptionId: 'sub_w', namesSubscriptionId: 'sub_n' });
+  await ctx.vaani.handleEvent({ id: 'evt_early_2', type: 'checkout.session.completed', data: { object: { mode: 'subscription', client_reference_id: r.account.id, customer: 'cus_early', subscription: 'sub_w' } } });
+  const inv = ctx.store.state.invoices.filter((i) => i.accountId === r.account.id);
+  assert.equal(inv.length, 1);
+  assert.equal(inv[0].amountCents, 500);
+  assert.equal(inv[0].lines[0].amountCents, 500);
 });
