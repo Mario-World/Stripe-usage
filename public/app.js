@@ -8,6 +8,7 @@ const usd = (micros, precise = false) => {
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 let state = null;
+let feedSeeded = false;
 const sessionId = localStorage.ap_session ?? (localStorage.ap_session = crypto.randomUUID());
 
 async function api(path, body) {
@@ -46,6 +47,16 @@ function render() {
     `<span class="badge ${s.user.status === 'active' ? 'ok' : 'bad'}">account ${esc(s.user.status)}</span>`,
     `<span class="badge ${s.user.cardOnFile ? 'ok' : ''}">${s.user.cardOnFile ? 'card saved' : 'no card yet'}</span>`,
   ].join('');
+
+  $('#chainBadge').innerHTML = s.ledgerChain.valid
+    ? `<span class="badge ok" title="head ${esc(s.ledgerChain.headHash ?? '')}">✓ hash chain verified · ${s.ledgerChain.events} events</span>`
+    : `<span class="badge bad">✗ ledger broken at event ${s.ledgerChain.brokenAt}</span>`;
+
+  $('#setupCard').textContent = s.user.cardOnFile ? 'Card saved ✓ (replace)' : 'Save card (Checkout)';
+  if (!feedSeeded) {
+    feedSeeded = true;
+    for (const u of s.recentUsage.slice().reverse()) feed({ type: 'usage', ts: u.ts, data: u });
+  }
 
   // Wallet
   $('#walletStats').innerHTML = [
@@ -309,7 +320,7 @@ function feed(evt) {
   if (evt.type === 'decision') {
     const cls = d.decision === 'allow' ? 'allow' : d.decision === 'deny' ? 'deny' : 'ask';
     html = `<span class="${cls}">${d.decision.toUpperCase()}</span> ${esc(d.model)} worst case ${usd(d.worstCaseMicros, true)} · ${esc(d.rule)}${d.maxTokens !== d.requestedMaxTokens ? ` · max_tokens clamped ${d.requestedMaxTokens}→${d.maxTokens}` : ''}`;
-  } else if (evt.type === 'usage') html = `metered ${esc(d.model)} ${d.inputTokens}+${d.outputTokens} tok = ${usd(d.costMicros, true)}${d.fromCreditMicros ? ` (credit ${usd(d.fromCreditMicros, true)})` : ''}`;
+  } else if (evt.type === 'usage') html = `ledger ${esc(d.agentId)} · ${esc(d.model)} ${d.inputTokens}+${d.outputTokens} tok = ${usd(d.costMicros, true)}${d.fromCreditMicros ? ` (credit ${usd(d.fromCreditMicros, true)})` : ''} <span class="hash" title="prev ${esc(d.prevHash)}">#${esc((d.hash ?? '').slice(0, 10))}</span>`;
   else if (evt.type === 'settlement') html = `<span class="allow">CARD CHARGED</span> ${usd(d.amountPaidMicros)} for ${d.usageIds.length} requests`;
   else if (evt.type === 'approval') html = `<span class="ask">APPROVAL ${esc(d.status)}</span> ${esc(d.summary)}`;
   else if (evt.type === 'invoice') html = `invoice ${usd(d.amountMicros)} <b>${esc(d.status)}</b>`;

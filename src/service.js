@@ -253,9 +253,92 @@ export class AgentPay {
     };
   }
 
+  // ---- The three primitives, as seen by an agent holding its own key ----
+
+  // 1. Identity: who is consuming?
+  agentIdentity(agent) {
+    const mandate = this.ledger.mandateFor(agent.id);
+    return {
+      agent_id: agent.id,
+      name: agent.name,
+      key_prefix: agent.keyPrefix,
+      created_at: agent.createdAt,
+      status: agent.revoked ? 'revoked' : this.s.user.status === 'suspended' ? 'suspended' : 'active',
+      owner: { id: this.s.user.id, name: this.s.user.name },
+      mandate_id: mandate?.id ?? null,
+      accountable_to: 'Every request made with this key is metered to this agent id and billed to the owner within the mandate.',
+    };
+  }
+
+  // 2. Budget: what is it authorized to consume?
+  agentBudget(agent) {
+    const m = this.ledger.mandateFor(agent.id);
+    const w = this.ledger.windows(m);
+    const u = (v) => (v == null ? null : v / 1e6);
+    return {
+      account_status: this.s.user.status,
+      mandate: m
+        ? {
+            id: m.id,
+            scope: m.agentId === '*' ? 'all agents of this owner' : 'this agent only',
+            allowed_models: m.allowedModels.length ? m.allowedModels : 'all models on the rate card',
+            ask_owner_above_usd: u(m.approvalAboveMicros),
+            max_per_request_usd: u(m.maxPerRequestMicros),
+            daily_cap_usd: u(m.dailyCapMicros),
+            monthly_cap_usd: u(m.monthlyCapMicros),
+            expires_at: m.expiresAt,
+          }
+        : null,
+      spent_today_usd: u(w.spentTodayMicros),
+      spent_this_month_usd: u(w.spentMonthMicros),
+      remaining_today_usd: m?.dailyCapMicros == null ? null : u(m.dailyCapMicros - w.spentTodayMicros),
+      remaining_this_month_usd: m?.monthlyCapMicros == null ? null : u(m.monthlyCapMicros - w.spentMonthMicros),
+      how_to_get_more: 'Requests above ask_owner_above_usd return an approval_id; the owner approves it in AgentPay, then retry with that id. Caps can only be raised by the owner.',
+    };
+  }
+
+  // Dry run: what would a request cost, and would it be allowed? Nothing is reserved or spent.
+  quote(agent, { model, messages, max_tokens = 1024 }) {
+    let rate;
+    try {
+      rate = getRate(model);
+    } catch (e) {
+      throw new HttpError(400, e.code, e.message);
+    }
+    const mandate = this.ledger.mandateFor(agent.id);
+    const win = this.ledger.windows(mandate);
+    const inTok = estimateInputTokens(messages ?? []);
+    const inputCost = tokenCost(model, inTok, 0, this.margin);
+    const clamped = mandate
+      ? clampMaxTokens({ requestedMaxTokens: max_tokens, inputCostMicros: inputCost, outputMicrosPerToken: Math.ceil(rate.output * (1 + this.margin)), mandate, ...win })
+      : max_tokens;
+    const effective = clamped >= 16 ? clamped : max_tokens;
+    const worst = tokenCost(model, inTok, effective, this.margin);
+    const v = evaluateSpend({ userStatus: this.s.user.status, mandate, agentId: agent.id, model, amountMicros: worst, ...win });
+    return { model, estimated_input_tokens: inTok, max_tokens_applied: effective, worst_case_usd: worst / 1e6, decision: v.decision, rule: v.rule, reason: v.reason };
+  }
+
+  // 3. Ledger: what did it actually consume? With proof the record wasn't edited.
+  agentLedger(agent, { limit = 20 } = {}) {
+    const mine = this.s.usage.filter((x) => x.agentId === agent.id);
+    return {
+      agent_id: agent.id,
+      total_events: mine.length,
+      total_cost_usd: mine.reduce((a, x) => a + x.costMicros, 0) / 1e6,
+      chain: this.ledger.verify(),
+      events: mine.slice(-limit).reverse().map((x) => ({
+        id: x.id, ts: x.ts, model: x.model, input_tokens: x.inputTokens, output_tokens: x.outputTokens,
+        cost_usd: x.costMicros / 1e6, from_credit_usd: x.fromCreditMicros / 1e6, rule: x.rule,
+        settled: Boolean(x.settlementId), prev_hash: x.prevHash, hash: x.hash,
+      })),
+    };
+  }
+
   // ---- earnings: clients, work logs, invoices ----
   addClient({ name, email, rateUsd, unit = 'hour' }) {
     if (!name) throw new HttpError(400, 'missing_name', 'Client name is required');
+    const existing = this.s.clients.find((c) => c.name.toLowerCase() === String(name).trim().toLowerCase());
+    if (existing) return existing;
     const c = { id: newId('cli'), name, email: email ?? null, rateMicros: usd(rateUsd ?? 0), unit, stripeCustomerId: null, createdAt: new Date().toISOString() };
     this.s.clients.push(c);
     this.store.audit('owner', 'client.added', c);
@@ -448,6 +531,7 @@ export class AgentPay {
       clients: this.s.clients,
       unbilled: this.unbilled(),
       recentUsage: this.s.usage.slice(-25).reverse(),
+      ledgerChain: this.ledger.verify(),
       audit: this.s.audit.slice(-40).reverse(),
     };
   }

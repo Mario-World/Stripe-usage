@@ -38,6 +38,25 @@ export function createServer(config = loadConfig(), opts = {}) {
     res.json(out);
   }));
 
+  // The three primitives, for any agent holding its own key (used by the MCP server).
+  const agentAuth = (req, res, next) => {
+    const key = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    req.agent = app.authenticateAgent(key);
+    if (!req.agent) return res.status(401).json({ error: { code: 'invalid_agent_key', message: 'Missing or invalid AgentPay agent key.' } });
+    next();
+  };
+  server.get('/v1/agent/identity', agentAuth, (req, res) => res.json(app.agentIdentity(req.agent)));
+  server.get('/v1/agent/budget', agentAuth, (req, res) => res.json(app.agentBudget(req.agent)));
+  server.get('/v1/agent/ledger', agentAuth, (req, res) => res.json(app.agentLedger(req.agent, { limit: Math.min(100, Number(req.query.limit) || 20) })));
+  server.post('/v1/agent/quote', agentAuth, wrap(async (req, res) => res.json(app.quote(req.agent, req.body))));
+  server.get('/v1/agent/approvals/:id', agentAuth, (req, res) => {
+    const a = app.store.state.approvals.find((x) => x.id === req.params.id && x.requestedBy === `agent:${req.agent.id}`);
+    if (!a) return res.status(404).json({ error: { code: 'not_found', message: 'No such approval for this agent.' } });
+    res.json({ id: a.id, status: a.status, summary: a.summary, used: Boolean(a.usedAt), expires_at: a.expiresAt });
+  });
+  server.post('/v1/agent/work', agentAuth, wrap(async (req, res) => res.json(app.logWork({ ...req.body, actor: `agent:${req.agent.id}` }))));
+  server.get('/v1/ledger/verify', (req, res) => res.json(app.ledger.verify()));
+
   server.get('/v1/models', (req, res) => {
     import('./pricing.js').then(({ RATE_CARD, DEFAULT_MARGIN }) =>
       res.json({

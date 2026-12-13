@@ -3,6 +3,7 @@
 // is reported to the billing provider (Stripe meter, optionally Metronome). Nobody is asked to
 // authenticate a $0.0004 charge: small amounts add up and the card is charged once, when the
 // settlement threshold is crossed.
+import crypto from 'node:crypto';
 import { newId } from './store.js';
 import { findMandate, startOfUtcDay, startOfUtcMonth } from './policy.js';
 
@@ -82,6 +83,10 @@ export class Ledger {
       settlementId: null,
       meta,
     };
+    // Verifiable ledger: each event commits to the previous one. Changing, removing or
+    // reordering any past event breaks every hash after it.
+    event.prevHash = this.s.usage.at(-1)?.hash ?? GENESIS;
+    event.hash = hashEvent(event);
     this.s.usage.push(event);
     this.store.save();
 
@@ -99,6 +104,19 @@ export class Ledger {
     }
     await Promise.all(reports);
     return event;
+  }
+
+  // Recompute the whole chain. Returns the first broken event, if any.
+  verify() {
+    let prev = GENESIS;
+    for (let i = 0; i < this.s.usage.length; i++) {
+      const u = this.s.usage[i];
+      if (u.prevHash !== prev || hashEvent(u) !== u.hash) {
+        return { valid: false, events: this.s.usage.length, brokenAt: i, eventId: u.id };
+      }
+      prev = u.hash;
+    }
+    return { valid: true, events: this.s.usage.length, headHash: prev };
   }
 
   addCredit(amountMicros, source) {
@@ -156,4 +174,13 @@ export class Ledger {
       settlements: this.s.settlements.slice(-10).reverse(),
     };
   }
+}
+
+export const GENESIS = 'agentpay:genesis';
+
+// The fields that make up a usage record. Settlement status is excluded on purpose: it changes
+// later, when the card is charged, without changing what was consumed.
+export function hashEvent(e) {
+  const canonical = JSON.stringify([e.prevHash, e.id, e.ts, e.agentId, e.model, e.inputTokens, e.outputTokens, e.costMicros, e.fromCreditMicros, e.rule]);
+  return crypto.createHash('sha256').update(canonical).digest('hex');
 }
