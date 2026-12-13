@@ -87,12 +87,13 @@ for (const p of [workspace, screens, names, custom, tasks]) console.log(`price  
 const idsFile = path.resolve('data', 'vaani-stripe.json');
 const prev = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : {};
 let link = prev.paymentLinkId ? await stripe.paymentLinks.retrieve(prev.paymentLinkId, { expand: ['line_items'] }).catch(() => null) : null;
-if (!link?.active || link.line_items?.data?.[0]?.price?.id !== workspace.id) {
+const redirect = `${publicUrl}/?signup=done`;
+if (!link?.active || link.line_items?.data?.[0]?.price?.id !== workspace.id || link.after_completion?.redirect?.url !== redirect) {
   if (link?.active) await stripe.paymentLinks.update(link.id, { active: false });
   link = await stripe.paymentLinks.create({
     line_items: [{ price: workspace.id, quantity: 1 }],
     billing_address_collection: 'required',
-    after_completion: { type: 'redirect', redirect: { url: `${publicUrl}/?signup=done` } },
+    after_completion: { type: 'redirect', redirect: { url: redirect } },
     metadata: { vaani: 'signup' },
   });
 }

@@ -65,6 +65,37 @@ an owed balance the QA vendor pays by payroll (`POST /api/payouts/run` lists wha
 **Indian account notes.** First card charges need 3-D Secure, which the buyer completes on the
 hosted Payment Link page; the Payment Link collects the billing address export payments need.
 
+## Deploy to Vercel
+
+The repo is ready for Vercel (`vercel.json`, `api/index.js`): the whole app runs as one function.
+
+1. On vercel.com: **Add New → Project → Import** `Mario-World/Stripe-usage`, branch `claude/wonderful-gauss-13gtrq`
+   (or merge it to `main` first). Leave the framework as **Other**; `vercel.json` sets the rest.
+2. Deploy. With no environment variables it runs the **offline demo** (mock Stripe): the website and
+   simulation work straight away.
+3. For the real Stripe sandbox, add these environment variables and redeploy:
+
+| Name | Value |
+|---|---|
+| `STRIPE_SECRET_KEY` | your `sk_test_…` key |
+| `VAANI_STRIPE_IDS` | the contents of `data/vaani-stripe.json` (one line of JSON) |
+| `APP_NAME` | `Mobers` |
+| `OWNER_TOKEN` | any long random string |
+| `STRIPE_WEBHOOK_SECRET` | optional: `whsec_…` from a Stripe webhook to `https://<app>/webhooks/stripe` |
+
+Without a webhook secret the app reads Stripe's Events API at the start of requests instead.
+Then point the Payment Link's redirect at the deployment:
+
+```bash
+PUBLIC_URL=https://<your-app>.vercel.app npm run vaani:setup-stripe
+```
+
+Serverless limits: state lives in the function's `/tmp`, so it resets when Vercel recycles the
+instance (fine for a demo; a database is the next step for production). The real-Stripe month
+close in the simulation runs inside one request, so it needs `maxDuration: 300` (set in
+`vercel.json`; Hobby plans allow it with Fluid compute). Anyone who opens the site can run the
+simulation, by design.
+
 ## Buyer API
 
 ```bash

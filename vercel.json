@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm install --omit=dev",
+  "buildCommand": "mkdir -p dist/samples && cp public/vaani/samples/* dist/samples/",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.js": { "includeFiles": "public/vaani/**", "maxDuration": 300 }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+}

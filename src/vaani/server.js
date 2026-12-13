@@ -12,13 +12,18 @@ import { SCREEN_TIERS, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, TASK_TYPES, DEFAUL
 import { LOCALES, ISSUE_TYPES } from './checks.js';
 
 export function loadVaaniConfig(env = process.env) {
-  const dataDir = env.VAANI_DATA_DIR ?? path.resolve('data', 'vaani');
+  // Serverless (Vercel): only /tmp is writable, and nothing runs between requests.
+  const serverless = Boolean(env.VERCEL);
+  const dataDir = env.VAANI_DATA_DIR ?? (serverless ? '/tmp/mobers' : path.resolve('data', 'vaani'));
+  // Stripe object ids (not secrets) from setup: a file locally, or VAANI_STRIPE_IDS (JSON) on a host.
   const idsFile = path.join(path.resolve('data'), 'vaani-stripe.json');
-  const ids = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : null;
+  const ids = env.VAANI_STRIPE_IDS ? JSON.parse(env.VAANI_STRIPE_IDS) : fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : null;
   const port = Number(env.PORT ?? 4343);
+  const hosted = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : null;
   return {
     port,
-    publicUrl: env.PUBLIC_URL ?? `http://localhost:${port}`,
+    serverless,
+    publicUrl: env.PUBLIC_URL ?? hosted ?? `http://localhost:${port}`,
     dataDir,
     ownerToken: env.OWNER_TOKEN ?? 'demo-owner-token',
     stripe: env.STRIPE_SECRET_KEY && ids ? { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET, ids } : null,
@@ -43,6 +48,7 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
   // Worker payouts: Stripe Connect when the platform has it, otherwise a ledger the vendor pays from.
   vaani.payouts = new LedgerPayouts({ store, publicUrl: config.publicUrl, log });
   const background = [];
+  let pollOnRequest = null;
   if (billing.mode === 'stripe') {
     StripeConnectPayouts.detect(billing.stripe, config.stripeConnect).then((d) => {
       if (d.ok) {
@@ -71,8 +77,18 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
           busy = false;
         }
       };
-      background.push(setInterval(poll, config.pollMs ?? 4000));
-      poll();
+      if (config.serverless) {
+        // Functions freeze between requests: read new Stripe events at the start of requests instead.
+        let last = 0;
+        pollOnRequest = async () => {
+          if (Date.now() - last < 3000) return;
+          last = Date.now();
+          await poll();
+        };
+      } else {
+        background.push(setInterval(poll, config.pollMs ?? 4000));
+        poll();
+      }
     }
   }
   const app = express();
@@ -89,6 +105,7 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
     }
     res.json(await vaani.handleEvent(event));
   }));
+  app.use((req, res, next) => (pollOnRequest && !req.path.startsWith('/webhooks') ? pollOnRequest().catch(() => {}).then(() => next()) : next()));
   app.use('/m/api', express.json({ limit: '36mb' })); // phone uploads: short videos
   app.use(express.json({ limit: '6mb' }));
 
@@ -196,7 +213,9 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
     const a = vaani.account(req.params.id);
     if (billing.mode === 'mock') return res.json({ invoices: await vaani.closeMonth(a) });
     if (!a.demoClockId) throw new HttpError(400, 'no_clock', 'Only simulation accounts have a test clock.');
-    billing.demoCloseMonth({ clockId: a.demoClockId, subscriptionId: a.screensSubscriptionId }).catch((e) => log('close month failed', e.message));
+    const closing = billing.demoCloseMonth({ clockId: a.demoClockId, subscriptionId: a.screensSubscriptionId }).catch((e) => log('close month failed', e.message));
+    // A serverless function stops when it responds, so wait for the clock there (needs maxDuration ≥ 300s).
+    if (config.serverless) await closing;
     res.json({ started: true, note: 'Stripe is advancing the test clock; invoices arrive as events in about a minute.' });
   }));
   ops.post('/payouts/run', wrap(async (req, res) => res.json(await vaani.payouts.run())));
