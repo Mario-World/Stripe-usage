@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
-<title>Vaani · Earn with your language</title>
+<title>Mobers · Earn with your language</title>
 <style>
   :root { --ink:#14213d; --muted:#5c677d; --line:#e3e6ee; --bg:#f6f7fb; --card:#fff; --accent:#e85d04; --ok:#2b9348; --bad:#c1121f; --chip:#eef1f8; }
   * { box-sizing: border-box; }
@@ -76,7 +76,7 @@
 </head>
 <body>
 <header>
-  <div class="brand">वाणी Vaani</div>
+  <div class="brand">Mobers</div>
   <div class="earn" id="earn" hidden>Earned<b id="earnAmt">$0.00</b></div>
 </header>
 <main id="view"></main>
@@ -90,8 +90,9 @@
 <script>
 const LANGS = { hi: 'हिन्दी Hindi', ta: 'தமிழ் Tamil', bn: 'বাংলা Bengali' };
 const ICONS = { screen_check: '📱', record_name: '🎙️', verify_name: '✅', task: '✍️' };
-const TASK_ICONS = { translate: '🌐', rate_translation: '⭐', transcribe: '📝', record_phrase: '🎙️', label_image: '🏷️', classify_text: '🗂️', compare_responses: '⚖️', write_prompt: '💬', everyday_photo: '📷' };
-const TASK_TITLES = { translate: 'Translate', rate_translation: 'Rate this translation', transcribe: 'Write what you hear', record_phrase: 'Say this line', label_image: 'Pick the right label', classify_text: 'Sort this message', compare_responses: 'Which answer is better?', write_prompt: 'Say it your way', everyday_photo: 'Take a photo' };
+const TASK_ICONS = { translate: '🌐', rate_translation: '⭐', transcribe: '📝', record_phrase: '🎙️', label_image: '🏷️', classify_text: '🗂️', compare_responses: '⚖️', write_prompt: '💬', everyday_photo: '📷', voice_answer: '🗣️', video_clip: '🎬', expert_review: '🩺' };
+const SKILLS = { medicine: 'Doctor / nurse / pharmacist', law: 'Lawyer / legal', finance: 'Accounting / finance', teaching: 'Teacher / tutor', software: 'Software developer', design: 'Designer', agriculture: 'Farming / agri', retail: 'Shop / retail' };
+const TASK_TITLES = { translate: 'Translate', rate_translation: 'Rate this translation', transcribe: 'Write what you hear', record_phrase: 'Say this line', label_image: 'Pick the right label', classify_text: 'Sort this message', compare_responses: 'Which answer is better?', write_prompt: 'Say it your way', everyday_photo: 'Take a photo', voice_answer: 'Answer out loud', video_clip: 'Film a short clip', expert_review: 'Review this AI answer' };
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 const money = (c) => '$' + (c / 100).toFixed(2);
@@ -100,12 +101,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // Demo shortcut: /m?as=rev_ananya signs in as a seeded worker.
 const qs = new URLSearchParams(location.search);
 if (qs.get('as')) { localStorage.setItem('vaani_worker', qs.get('as')); history.replaceState(null, '', location.pathname + location.hash); }
-let me = localStorage.getItem('vaani_worker');
+// ?w=ID pins a worker to this frame only (the website runs two phones side by side).
+const pinned = qs.get('w');
+let me = pinned ?? localStorage.getItem('vaani_worker');
 
 async function call(method, path, body) {
   const r = await fetch('/m/api' + path, { method, headers: { 'content-type': 'application/json', 'x-worker-id': me ?? '' }, body: body && JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== '/join') { localStorage.removeItem('vaani_worker'); me = null; route(); throw new Error('Please join again'); }
+  if (r.status === 401 && path !== '/join' && !pinned) { localStorage.removeItem('vaani_worker'); me = null; route(); throw new Error('Please join again'); }
   if (!r.ok) throw new Error(data.error?.message ?? `Error ${r.status}`);
   return data;
 }
@@ -133,18 +136,22 @@ function joinView() {
   const picked = new Set();
   view.innerHTML = `
     <h1>Earn with your language</h1>
-    <p class="sub">Check app screens, say names, translate short lines. A few cents a task, right from your phone. No forms, no setup.</p>
+    <p class="sub">Voice notes, short videos, photos, quick answers, and expert reviews if you're a professional. A few cents to a dollar a task, right from your phone. No forms, no setup.</p>
     <div class="card">
       <label>Your name</label><input id="nm" placeholder="e.g. Riya" autocomplete="name">
-      <label>Languages you speak natively</label>
+      <label>Languages you speak natively (optional)</label>
       <div class="chips">${Object.entries(LANGS).map(([k, v]) => `<div class="chip" data-l="${k}">${v}</div>`).join('')}</div>
+      <label>Your work, for better-paid expert reviews (optional)</label>
+      <div class="chips">${Object.entries(SKILLS).map(([k, v]) => `<div class="chip" data-s="${k}">${v}</div>`).join('')}</div>
       <div style="height:14px"></div>
       <button id="go">Start earning</button>
     </div>
     <p class="muted center">Earnings are paid by the QA vendor at month end. Every task you do is listed in the app.</p>`;
-  view.querySelectorAll('.chip').forEach((c) => c.onclick = () => { c.classList.toggle('on'); picked.has(c.dataset.l) ? picked.delete(c.dataset.l) : picked.add(c.dataset.l); });
+  const skills = new Set();
+  view.querySelectorAll('.chip[data-l]').forEach((c) => c.onclick = () => { c.classList.toggle('on'); picked.has(c.dataset.l) ? picked.delete(c.dataset.l) : picked.add(c.dataset.l); });
+  view.querySelectorAll('.chip[data-s]').forEach((c) => c.onclick = () => { c.classList.toggle('on'); skills.has(c.dataset.s) ? skills.delete(c.dataset.s) : skills.add(c.dataset.s); });
   $('#go').onclick = guard(async () => {
-    const w = await call('POST', '/join', { name: $('#nm').value.trim(), languages: [...picked] });
+    const w = await call('POST', '/join', { name: $('#nm').value.trim(), languages: [...picked], skills: [...skills] });
     me = w.id; localStorage.setItem('vaani_worker', me);
     toast(`Welcome, ${w.name}!`);
     location.hash = '#/'; route();
@@ -161,13 +168,13 @@ async function feedView() {
   const hidden = showAllLibrary ? 0 : Math.max(0, backlog.length - 2);
   view.innerHTML = `
     <h1>Hi ${esc(s.worker.name)}</h1>
-    <p class="sub">${s.worker.languages.map((l) => LANGS[l]).join(' · ')} · today ${money(s.earnedTodayCents)}</p>
+    <p class="sub">${[...s.worker.languages.map((l) => LANGS[l]), ...(s.worker.skills ?? []).map((k) => SKILLS[k])].join(' · ') || 'Everyday tasks'} · today ${money(s.earnedTodayCents)}</p>
     ${feed.length ? feed.map((c) => `
       <div class="card task ${c.urgent ? 'urgent' : ''}" data-k="${c.kind}" data-id="${c.id}">
         <div class="ico">${c.kind === 'task' ? TASK_ICONS[c.taskType] ?? ICONS.task : ICONS[c.kind]}</div>
         <div style="min-width:0">
           <div class="t">${esc(c.title)}</div>
-          <div class="d">${c.urgent ? '<span class="tag hot">customer waiting</span>' : ''}${c.locale ? `<span class="tag">${c.locale}</span>` : ''}${esc(c.detail)}</div>
+          <div class="d">${c.urgent ? '<span class="tag hot">customer waiting</span>' : ''}${c.skill ? `<span class="tag hot">${esc(SKILLS[c.skill] ?? c.skill)}</span>` : ''}${c.locale ? `<span class="tag">${c.locale}</span>` : c.kind === 'task' && !c.skill ? '<span class="tag">anyone</span>' : ''}${esc(c.detail)}</div>
         </div>
         <div class="pay">${money(c.payCents)}</div>
       </div>`).join('') : '<div class="empty">No tasks right now.<br>New work shows up here on its own.</div>'}
@@ -318,7 +325,7 @@ async function verifyView(id) {
 
 async function taskView(id) {
   const t = await call('GET', `/tasks/${id}`);
-  let rating = 0, blob = null, choice = null, photo = null;
+  let rating = 0, blob = null, choice = null, photo = null, video = null;
   view.innerHTML = `${backBtn}
     <h1>${esc(TASK_TITLES[t.type] ?? t.type)}</h1>
     <p class="sub">${esc(t.localeName)} · pays ${money(t.workerPay)}</p>
@@ -326,7 +333,8 @@ async function taskView(id) {
       ${t.imageUrl ? `<img class="pic" src="${esc(t.imageUrl)}" alt="">` : ''}
       <div style="font-size:18px;white-space:pre-wrap">${esc(t.prompt)}</div>
       ${t.responseA ? `<div class="ans"><b>Answer A</b>${esc(t.responseA)}</div><div class="ans"><b>Answer B</b>${esc(t.responseB)}</div>` : ''}
-      ${t.sourceText ? `<div class="muted" style="margin-top:8px">Translation to check:</div><div style="font-size:18px">${esc(t.sourceText)}</div>` : ''}
+      ${t.sourceText ? `<div class="muted" style="margin-top:10px">${t.type === 'expert_review' ? 'AI output to review:' : 'Translation to check:'}</div><div class="ans" style="font-size:16px">${esc(t.sourceText)}</div>` : ''}
+      ${t.skillLabel ? `<p class="muted" style="margin-bottom:0">For: ${esc(t.skillLabel)}</p>` : ''}
       ${t.audioUrl ? `<audio controls src="${esc(t.audioUrl)}"></audio>` : ''}
     </div>
     <div class="card" id="ans">
@@ -334,17 +342,22 @@ async function taskView(id) {
       ${t.response === 'rating' ? `<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}">★</span>`).join('')}</div><label>Note (optional)</label><input id="txt">` : ''}
       ${t.response === 'audio' ? '<div id="rec"></div>' : ''}
       ${t.response === 'choice' ? t.options.map((o) => `<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join('') + '<label>Why? (optional)</label><input id="txt">' : ''}
+      ${t.response === 'video' ? '<label>Use your camera (keep it under 20 seconds)</label><input type="file" accept="video/*" capture="environment" id="video"><video id="vprev" class="pic" controls playsinline hidden></video><label>Note (optional)</label><input id="txt">' : ''}
+      ${t.response === 'review' ? `<label>Your verdict</label>${Object.entries(t.verdicts).map(([k, v]) => `<button class="opt" data-o="${k}">${esc(v)}</button>`).join('')}<label>Quality (optional)</label><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}">★</span>`).join('')}</div><label>What's right or wrong, and what should it say?</label><textarea id="txt"></textarea>` : ''}
       ${t.response === 'photo' ? '<label>Use your camera</label><input type="file" accept="image/*" capture="environment" id="photo"><img class="pic" id="prev" hidden alt=""><label>Note (optional)</label><input id="txt">' : ''}
     </div>
     <button id="send">Submit · earn ${money(t.workerPay)}</button>`;
-  if (t.response === 'rating') view.querySelectorAll('.stars span').forEach((s) => s.onclick = () => { rating = +s.dataset.n; view.querySelectorAll('.stars span').forEach((x) => x.classList.toggle('on', +x.dataset.n <= rating)); });
+  if (t.response === 'rating' || t.response === 'review') view.querySelectorAll('.stars span').forEach((s) => s.onclick = () => { rating = +s.dataset.n; view.querySelectorAll('.stars span').forEach((x) => x.classList.toggle('on', +x.dataset.n <= rating)); });
   if (t.response === 'audio') recorder($('#rec'), (b) => { blob = b; });
-  if (t.response === 'choice') view.querySelectorAll('.opt').forEach((b) => b.onclick = () => { choice = b.dataset.o; view.querySelectorAll('.opt').forEach((x) => x.classList.toggle('on', x === b)); });
+  if (t.response === 'video') $('#video').onchange = (e) => { const f = e.target.files[0]; if (!f) return; if (f.size > 25e6) { toast('That video is too long: keep it under 20 seconds', true); return; } video = f; $('#vprev').src = URL.createObjectURL(f); $('#vprev').hidden = false; };
+  if (t.response === 'choice' || t.response === 'review') view.querySelectorAll('.opt').forEach((b) => b.onclick = () => { choice = b.dataset.o; view.querySelectorAll('.opt').forEach((x) => x.classList.toggle('on', x === b)); });
   if (t.response === 'photo') $('#photo').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; photo = await shrinkPhoto(f); $('#prev').src = URL.createObjectURL(photo); $('#prev').hidden = false; };
   $('#send').onclick = guard(async () => {
     const body = { text: $('#txt')?.value };
     if (t.response === 'rating') body.rating = rating;
     if (t.response === 'choice') { if (!choice) throw new Error('Pick an answer'); body.choice = choice; }
+    if (t.response === 'review') { if (!choice) throw new Error('Pick a verdict'); body.verdict = choice; if (rating) body.rating = rating; }
+    if (t.response === 'video') { if (!video) throw new Error('Record a clip first'); body.videoBase64 = await blobToBase64(video); body.videoMime = video.type || 'video/mp4'; }
     if (t.response === 'photo') { if (!photo) throw new Error('Take a photo first'); body.photoBase64 = await blobToBase64(photo); body.photoMime = photo.type; }
     if (t.response === 'audio') { if (!blob) throw new Error('Record first'); body.audioBase64 = await blobToBase64(blob); body.mime = blob.type || 'audio/webm'; }
     $('#send').disabled = true;
@@ -359,7 +372,7 @@ async function elsewhereView() {
   const list = await call('GET', '/elsewhere');
   view.innerHTML = `
     <h1>Elsewhere</h1>
-    <p class="sub">Other AI-training platforms. They screen and pay their own people; Vaani just lists them. Vaani's own tasks need no interview and pay per task.</p>
+    <p class="sub">Other AI-training platforms. They screen and pay their own people; Mobers just lists them. Mobers' own tasks need no interview and pay per task.</p>
     ${list.map((o) => `<div class="card opp">
       <span class="tag fit ${o.mobile}">${FIT[o.mobile]}</span>
       <b>${esc(o.platformName)}</b>${o.matchesLanguage ? ' <span class="tag hot">your language</span>' : ''}
@@ -394,9 +407,17 @@ async function meView() {
   const s = await refreshEarn();
   view.innerHTML = `
     <h1>${esc(s.worker.name)}</h1>
-    <p class="sub">${s.worker.languages.map((l) => LANGS[l]).join(' · ')}</p>
+    <div class="card"><b>What you can do</b>
+      <label>Languages</label><div class="chips">${Object.entries(LANGS).map(([k, v]) => `<div class="chip ${s.worker.languages.includes(k) ? 'on' : ''}" data-l="${k}">${v}</div>`).join('')}</div>
+      <label>Your work</label><div class="chips">${Object.entries(SKILLS).map(([k, v]) => `<div class="chip ${(s.worker.skills ?? []).includes(k) ? 'on' : ''}" data-s="${k}">${v}</div>`).join('')}</div>
+      <div style="height:10px"></div><button id="saveMe">Save</button></div>
     <div class="card"><div class="muted">Your worker ID</div><code>${esc(s.worker.id)}</code><p class="muted">Open this page on another phone with <code>?as=${esc(s.worker.id)}</code> to keep going there.</p></div>
     <button class="ghost" id="out">Sign out on this phone</button>`;
+  view.querySelectorAll('.chip').forEach((c) => c.onclick = () => c.classList.toggle('on'));
+  $('#saveMe').onclick = guard(async () => {
+    await call('POST', '/me', { languages: [...view.querySelectorAll('.chip[data-l].on')].map((c) => c.dataset.l), skills: [...view.querySelectorAll('.chip[data-s].on')].map((c) => c.dataset.s) });
+    toast('Saved. Your task list now matches.');
+  });
   $('#out').onclick = () => { localStorage.removeItem('vaani_worker'); me = null; location.hash = '#/'; route(); };
 }
 

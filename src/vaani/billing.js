@@ -91,6 +91,37 @@ export class VaaniStripe {
     return this.stripe.webhooks.constructEvent(raw, sig, this.webhookSecret);
   }
 
+  // Website simulation: what a buyer's Payment Link checkout creates, made through the API on a
+  // test clock (card pm_card_visa, charged off-session since a script can't pass 3-D Secure).
+  async demoSignup({ accountId, email, name }) {
+    const clock = await this.stripe.testHelpers.testClocks.create({ frozen_time: Math.floor(Date.now() / 1000), name: 'mobers simulation' });
+    const cust = await this.stripe.customers.create({
+      email, name, test_clock: clock.id, payment_method: 'pm_card_visa',
+      invoice_settings: { default_payment_method: 'pm_card_visa' },
+      address: { line1: 'Torstraße 1', city: 'Berlin', postal_code: '10119', country: 'DE' },
+    });
+    const pm = (await this.stripe.customers.listPaymentMethods(cust.id)).data[0].id;
+    const sub = await this.stripe.subscriptions.create({ customer: cust.id, items: [{ price: this.ids.workspacePriceId }], default_payment_method: pm, off_session: true });
+    return { clockId: clock.id, event: { id: `evt_sim_${sub.id}`, type: 'checkout.session.completed', data: { object: { mode: 'subscription', client_reference_id: accountId, customer: cust.id, subscription: sub.id } } } };
+  }
+
+  // Advance the customer's test clock past the period end; Stripe drafts, finalizes and charges
+  // the invoices, and the events arrive through the poller or webhook.
+  async demoCloseMonth({ clockId, subscriptionId }) {
+    const sub = await this.stripe.subscriptions.retrieve(subscriptionId);
+    const end = sub.current_period_end ?? sub.items.data[0].current_period_end;
+    const wait = async () => {
+      for (let i = 0; i < 80; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        if ((await this.stripe.testHelpers.testClocks.retrieve(clockId)).status === 'ready') return;
+      }
+    };
+    await this.stripe.testHelpers.testClocks.advance(clockId, { frozen_time: end + 60 });
+    await wait();
+    await this.stripe.testHelpers.testClocks.advance(clockId, { frozen_time: end + 3 * 3600 });
+    await wait();
+  }
+
   // No public URL for webhooks (local dev, sandboxes): read the same events from the Events API.
   // Every event still goes through handleEvent, which de-duplicates by event id.
   async pollEvents(sinceUnix) {
@@ -132,6 +163,11 @@ export class VaaniMock {
       type: 'checkout.session.completed',
       data: { object: { id: newId('cs_mock'), mode: 'subscription', customer: customerId, subscription: subId, client_reference_id: accountId, customer_details: { email } } },
     });
+  }
+
+  async demoSignup({ accountId, email }) {
+    await this.completePaymentLink({ accountId, email, card: '4242424242424242' });
+    return { event: null };
   }
 
   async activate({ session, namesThresholdCents }) {

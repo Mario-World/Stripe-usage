@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobers · Small tasks from any phone, paid per task</title>
+<style>
+  :root { --ink:#101828; --muted:#5d6b82; --line:#e4e7ee; --bg:#f7f8fb; --brand:#ff5a1f; --brand2:#ffb020; --ok:#1f9d55; --stripe:#635bff; --night:#0b1020; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif; color:var(--ink); background:#fff; }
+  a { color:inherit; }
+  .wrap { max-width:1280px; margin:0 auto; padding:0 24px; }
+  nav.top { position:sticky; top:0; z-index:20; background:#ffffffe6; backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  nav.top .wrap { display:flex; align-items:center; gap:28px; height:64px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:800; font-size:22px; letter-spacing:-.02em; text-decoration:none; }
+  .logo i { width:32px; height:32px; border-radius:10px; background:linear-gradient(135deg,var(--brand),var(--brand2)); display:grid; place-items:center; color:#fff; font-style:normal; font-size:18px; }
+  nav.top .links { display:flex; gap:22px; font-size:15px; color:var(--muted); }
+  nav.top .links a { text-decoration:none; } nav.top .links a:hover { color:var(--ink); }
+  .badge { margin-left:auto; font-size:12px; padding:4px 10px; border-radius:99px; background:#eef0ff; color:var(--stripe); font-weight:600; }
+  .btn { display:inline-flex; align-items:center; gap:8px; border:0; border-radius:12px; padding:13px 20px; font:inherit; font-weight:700; cursor:pointer; text-decoration:none; }
+  .btn.primary { background:var(--ink); color:#fff; } .btn.ghost { background:#fff; border:1px solid var(--line); color:var(--ink); }
+  .btn.small { padding:8px 12px; font-size:14px; border-radius:10px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+
+  header.hero { background:radial-gradient(1200px 400px at 80% -10%, #ffe7d9 0, transparent 60%), radial-gradient(900px 400px at 0% 0%, #eef0ff 0, transparent 60%); }
+  header.hero .wrap { display:grid; grid-template-columns:1.1fr .9fr; gap:40px; padding:72px 24px 56px; align-items:center; }
+  h1 { font-size:56px; line-height:1.03; letter-spacing:-.035em; margin:0 0 18px; }
+  h1 em { font-style:normal; background:linear-gradient(90deg,var(--brand),var(--brand2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lead { font-size:19px; color:var(--muted); max-width:560px; margin:0 0 26px; }
+  .cta { display:flex; gap:12px; flex-wrap:wrap; }
+  .facts { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .fact { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px 18px; }
+  .fact b { display:block; font-size:28px; letter-spacing:-.02em; }
+  .fact span { color:var(--muted); font-size:14px; }
+
+  section { padding:64px 0; }
+  section.alt { background:var(--bg); }
+  h2 { font-size:36px; letter-spacing:-.03em; margin:0 0 8px; }
+  .sub { color:var(--muted); margin:0 0 28px; max-width:720px; }
+
+  /* simulation */
+  #sim { background:var(--night); color:#e8ecf6; }
+  #sim h2 { color:#fff; } #sim .sub { color:#9aa6bf; }
+  .caption { display:flex; align-items:center; gap:18px; background:#151b2e; border:1px solid #232b45; border-radius:16px; padding:14px 18px; margin-bottom:22px; }
+  .caption .n { flex:none; width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg,var(--brand),var(--brand2)); display:grid; place-items:center; font-weight:800; color:#fff; }
+  .caption .t { font-weight:700; color:#fff; }
+  .caption .d { color:#aab4ca; font-size:15px; }
+  .caption .ctl { margin-left:auto; display:flex; gap:8px; flex:none; }
+  .caption .ctl .btn { background:#232b45; color:#fff; }
+  .caption .ctl .btn.go { background:#fff; color:var(--night); }
+  .dots { display:flex; gap:6px; margin:0 0 18px; }
+  .dots i { height:4px; flex:1; border-radius:4px; background:#232b45; }
+  .dots i.on { background:var(--brand); } .dots i.done { background:#4c5677; }
+  #sim .wrap { max-width:1440px; }
+  section, header { scroll-margin-top:64px; }
+  .stage { display:grid; grid-template-columns:280px 1fr 310px; gap:20px; align-items:start; }
+  .panel { background:#121829; border:1px solid #232b45; border-radius:18px; padding:16px; min-height:600px; }
+  .panel h3 { margin:0 0 2px; font-size:15px; color:#fff; display:flex; align-items:center; gap:8px; }
+  .panel .who { color:#8f9bb5; font-size:13px; margin-bottom:12px; }
+  pre.code { background:#0a0f1d; border:1px solid #232b45; border-radius:12px; padding:12px; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color:#b8f7c6; white-space:pre-wrap; word-break:break-all; min-height:120px; margin:0 0 12px; }
+  .tasks { display:flex; flex-direction:column; gap:6px; }
+  .trow { display:flex; justify-content:space-between; gap:8px; font-size:13px; background:#0f1526; border:1px solid #20283f; border-radius:10px; padding:8px 10px; }
+  .trow .r { color:#8f9bb5; text-align:right; max-width:55%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chip { font-size:11px; padding:2px 8px; border-radius:99px; background:#232b45; color:#c4cce0; white-space:nowrap; }
+  .chip.done { background:#163d2a; color:#6fe3a0; } .chip.open { background:#3d2e14; color:#ffc670; }
+  .total { margin-top:12px; padding:12px; border-radius:12px; background:#0f1526; border:1px solid #20283f; }
+  .total b { font-size:24px; color:#fff; display:block; }
+  .total span { font-size:12px; color:#8f9bb5; }
+
+  .phones { display:flex; justify-content:center; gap:20px; flex-wrap:wrap; }
+  .phone { position:relative; width:286px; }
+  .phone .bezel { position:relative; width:286px; height:590px; border-radius:44px; background:#05070d; padding:12px; box-shadow:0 30px 60px #0008, inset 0 0 0 2px #2b3350; }
+  .phone .screen { position:relative; width:262px; height:566px; border-radius:34px; overflow:hidden; background:#fff; }
+  .phone iframe { width:375px; height:810px; border:0; transform:scale(.69867); transform-origin:0 0; position:absolute; left:0; top:0; }
+  .phone .notch { position:absolute; top:12px; left:50%; transform:translateX(-50%); width:100px; height:24px; background:#05070d; border-radius:0 0 14px 14px; z-index:3; }
+  .phone .label { text-align:center; margin-top:12px; font-size:14px; color:#c4cce0; }
+  .phone .label b { color:#fff; }
+  .phone .earned { display:inline-block; margin-left:6px; color:#6fe3a0; font-weight:700; }
+  .tap { position:absolute; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; background:#ff5a1f55; border:2px solid var(--brand); pointer-events:none; z-index:5; animation:tap .6s ease-out forwards; }
+  @keyframes tap { 0% { transform:scale(.4); opacity:1; } 100% { transform:scale(1.6); opacity:0; } }
+
+  .stripe h3 .s { background:var(--stripe); color:#fff; border-radius:6px; padding:1px 7px; font-size:12px; }
+  .meters { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .meter { background:#0f1526; border:1px solid #20283f; border-radius:12px; padding:10px; }
+  .meter b { font-size:20px; color:#fff; display:block; }
+  .meter span { font-size:11px; color:#8f9bb5; font-family:ui-monospace, Menlo, monospace; }
+  .meter.flash { border-color:var(--stripe); box-shadow:0 0 0 2px #635bff55; }
+  .log { font:12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; display:flex; flex-direction:column; gap:4px; max-height:300px; overflow:auto; }
+  .log div { padding:6px 8px; border-radius:8px; background:#0f1526; border-left:3px solid #2b3350; animation:in .3s ease-out; }
+  .log div.s { border-left-color:var(--stripe); } .log div.w { border-left-color:var(--ok); } .log div.i { border-left-color:var(--brand2); }
+  .log em { font-style:normal; color:#8f9bb5; }
+  @keyframes in { from { opacity:0; transform:translateY(-4px); } }
+  .invoice { margin-top:12px; background:#fff; color:var(--ink); border-radius:12px; padding:12px; font-size:13px; animation:in .4s; }
+  .invoice .h { display:flex; justify-content:space-between; font-weight:700; margin-bottom:6px; }
+  .invoice .paid { color:var(--ok); }
+  .invoice .l { display:flex; justify-content:space-between; gap:8px; color:var(--muted); padding:2px 0; }
+
+  /* how it works */
+  .flow { display:grid; grid-template-columns:1fr 60px 1fr 60px 1fr; align-items:stretch; }
+  .flow .card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:22px; }
+  .flow .card h4 { margin:0 0 4px; font-size:19px; }
+  .flow .card p { color:var(--muted); margin:0 0 12px; font-size:15px; }
+  .flow .card ul { margin:0; padding-left:18px; font-size:14px; }
+  .flow .arrow { display:grid; place-items:center; font-size:28px; color:var(--brand); }
+  .tag { display:inline-block; font-size:12px; padding:2px 9px; border-radius:99px; background:#eef0ff; color:var(--stripe); font-weight:600; margin:2px 4px 2px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; }
+  .tcard { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .tcard .ic { font-size:26px; }
+  .tcard b { display:block; margin:6px 0 2px; }
+  .tcard .p { color:var(--muted); font-size:14px; }
+  .tcard .p strong { color:var(--ink); }
+  pre.api { background:var(--night); color:#d9e1f2; border-radius:16px; padding:20px; font:13px/1.6 ui-monospace, Menlo, monospace; overflow:auto; }
+  footer { border-top:1px solid var(--line); padding:28px 0; color:var(--muted); font-size:14px; }
+  @media (max-width:1180px) { .stage { grid-template-columns:1fr; } .panel { min-height:0; } header.hero .wrap { grid-template-columns:1fr; } .flow { grid-template-columns:1fr; } .flow .arrow { transform:rotate(90deg); height:50px; } h1 { font-size:42px; } }
+</style>
+</head>
+<body>
+<nav class="top"><div class="wrap">
+  <a class="logo" href="#"><i>M</i>Mobers</a>
+  <div class="links"><a href="#sim">Simulation</a><a href="#how">How money moves</a><a href="#tasks">Tasks</a><a href="#api">API</a><a href="/m" target="_blank">Worker app ↗</a></div>
+  <span class="badge" id="mode">…</span>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <h1>Small tasks, any phone.<br><em>Paid per task.</em></h1>
+    <p class="lead">Teams abroad post the work an AI or a product needs: a voice note, a 15-second video, a photo, a quick answer, a translated screen, or an expert review by a nurse, lawyer or developer. Anyone does it from their phone with nothing to install, professionals get the better-paid reviews, and Stripe meters every task and charges the buyer in one go.</p>
+    <div class="cta"><a class="btn primary" href="#sim" onclick="setTimeout(play, 400)">▶ Watch the simulation</a><a class="btn ghost" href="/m" target="_blank">Open the worker app</a></div>
+  </div>
+  <div class="facts">
+    <div class="fact"><b>0 setup</b><span>Name + languages, then the first task</span></div>
+    <div class="fact"><b>1¢ – 60¢</b><span>Per task: voice, video, text, photo, expert review</span></div>
+    <div class="fact"><b>1 charge</b><span>A month of micro-tasks, one Stripe invoice</span></div>
+    <div class="fact"><b>Every cent</b><span>On the worker's phone, in a hash-chained ledger</span></div>
+  </div>
+</div></header>
+
+<section id="sim"><div class="wrap">
+  <h2>Watch it work</h2>
+  <p class="sub">This is the real app, not a video: the phones are the live worker app, the buyer calls the real API, and the right panel shows the Stripe Billing events as they happen.</p>
+  <div class="dots" id="dots"></div>
+  <div class="caption">
+    <div class="n" id="capN">▶</div>
+    <div><div class="t" id="capT">Press play</div><div class="d" id="capD">A QA team in Berlin posts work; two people in India do it on their phones; Stripe bills it.</div></div>
+    <div class="ctl"><button class="btn small go" id="playBtn" onclick="play()">▶ Play</button><button class="btn small" id="nextBtn" onclick="nextStep()">Next step</button><button class="btn small" onclick="restart()">↺ Restart</button></div>
+  </div>
+  <div class="stage">
+    <div class="panel">
+      <h3>🇩🇪 Buyer</h3>
+      <div class="who" id="buyerWho">Lingua QA GmbH, Berlin · not signed up yet</div>
+      <pre class="code" id="code"># Waiting to start…</pre>
+      <div class="tasks" id="btasks"></div>
+      <div class="total"><span>This month so far</span><b id="bTotal">$0.00</b><span id="bSub">metered by Stripe Billing</span></div>
+    </div>
+    <div class="phones">
+      <div class="phone" id="pa"><div class="bezel"><div class="notch"></div><div class="screen"><iframe title="Ananya's phone" src="about:blank"></iframe></div></div><div class="label"><b>Ananya</b> · Kolkata · Hindi, Bengali<span class="earned" id="ea"></span></div></div>
+      <div class="phone" id="pk"><div class="bezel"><div class="notch"></div><div class="screen"><iframe title="Karthik's phone" src="about:blank"></iframe></div></div><div class="label"><b>Karthik</b> · Chennai · Tamil<span class="earned" id="ek"></span></div></div>
+    </div>
+    <div class="panel stripe">
+      <h3><span class="s">stripe</span> Billing · test mode</h3>
+      <div class="who" id="stripeWho">Meters, invoices and events</div>
+      <div class="meters">
+        <div class="meter" id="m-tasks"><b>0¢</b><span>vaani_task_cents</span></div>
+        <div class="meter" id="m-screens"><b>0</b><span>vaani_screens_checked</span></div>
+      </div>
+      <div class="log" id="log"></div>
+      <div id="invoices"></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="how" class="alt"><div class="wrap">
+  <h2>How the money moves</h2>
+  <p class="sub">Cents are too small to charge or pay one at a time. Stripe adds them up on both sides.</p>
+  <div class="flow">
+    <div class="card"><h4>Buyer pays per task</h4><p>Signs up on a Stripe Payment Link. Every finished task is a meter event; the card is charged at month end, or sooner when a threshold is reached.</p>
+      <span class="tag">Payment Links</span><span class="tag">Billing meters</span><span class="tag">Volume tiers</span><span class="tag">Billing thresholds</span><span class="tag">Metronome mirror</span></div>
+    <div class="arrow">→</div>
+    <div class="card"><h4>Mobers checks the work</h4><p>A task is charged only once it's done. Names need a second native speaker to approve. Disputes reverse the charge. A monthly cap stops overspend.</p>
+      <ul><li>Hash-chained usage ledger</li><li>De-duplicated meter events</li><li>Failed charge pauses new work</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="card"><h4>Workers earn per task</h4><p>Every cent shows on their phone. Earnings are paid in batches of $1+, to their bank through Stripe Connect, or by the vendor's payroll until Connect is on.</p>
+      <span class="tag">Connect Express</span><span class="tag">Transfers</span></div>
+  </div>
+</div></section>
+
+<section id="tasks"><div class="wrap">
+  <h2>What people do on Mobers</h2>
+  <p class="sub">Each task fits a phone and a few seconds to a few minutes. Everyday tasks are open to anyone; expert reviews only reach people who list that profession. Buyer price and worker pay are both public.</p>
+  <p class="sub" id="skills"></p>
+  <div class="grid" id="tgrid"></div>
+</div></section>
+
+<section id="api" class="alt"><div class="wrap">
+  <h2>Post work in one call</h2>
+  <p class="sub">Tasks reach phones in the right language at once; results come back to your callback. You're charged only for finished work.</p>
+<pre class="api">curl -X POST https://mobers.example/v1/tasks \
+  -H "Authorization: Bearer vk_live_…" -H "Content-Type: application/json" \
+  -d '{
+    "type": "compare_responses", "locale": "hi",
+    "items": [{ "prompt": "User asked: बारिश में बाइक का ब्रेक कैसे चेक करूँ?",
+                "response_a": "…", "response_b": "…" }],
+    "callback_url": "https://you.example/mobers"
+  }'
+
+→ { "created": [{ "id": "tsk_…", "status": "open", "price": "$0.06" }] }</pre>
+</div></section>
+
+<footer><div class="wrap">Mobers · built on Stripe Billing, Payment Links and Connect · sandbox demo</div></footer>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const money = (c) => '$' + (c / 100).toFixed(2);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const METER_NAME = { screens: 'vaani_screens_checked', names: 'vaani_names_delivered', customNames: 'vaani_custom_names', tasks: 'vaani_task_cents' };
+const ICON = { voice_answer: '🗣️', video_clip: '🎬', expert_review: '🩺',  translate: '🌐', rate_translation: '⭐', transcribe: '📝', record_phrase: '🎙️', label_image: '🏷️', classify_text: '🗂️', compare_responses: '⚖️', write_prompt: '💬', everyday_photo: '📷' };
+
+let MODE = 'mock';
+const S = { key: null, acct: null, ids: {}, samples: null, step: -1, playing: false, busy: false, names: {} };
+const phones = { a: { el: $('#pa'), worker: 'rev_ananya', name: 'Ananya' }, k: { el: $('#pk'), worker: 'rev_karthik', name: 'Karthik' } };
+for (const p of Object.values(phones)) p.frame = p.el.querySelector('iframe');
+
+async function req(method, path, body, headers = {}) {
+  const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message ?? `HTTP ${r.status}`);
+  return j;
+}
+const api = (m, p, b) => req(m, '/v1' + p, b, { authorization: `Bearer ${S.key}` });
+const ops = (m, p, b) => req(m, '/api' + p, b);
+
+// ---------- driving the real phone app inside the frames ----------
+const doc = (p) => p.frame.contentDocument;
+async function waitIn(p, sel, ms = 10000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const el = doc(p)?.querySelector(sel);
+    if (el && !el.disabled) return el;
+    await sleep(120);
+  }
+  throw new Error(`${p.name}'s phone: ${sel} did not appear`);
+}
+function ripple(p, el) {
+  const scale = p.frame.getBoundingClientRect().width / p.frame.offsetWidth;
+  const r = el.getBoundingClientRect();
+  const screen = p.el.querySelector('.screen');
+  const d = document.createElement('div');
+  d.className = 'tap';
+  d.style.left = (r.left + r.width / 2) * scale + 'px';
+  d.style.top = (r.top + r.height / 2) * scale + 'px';
+  screen.append(d);
+  setTimeout(() => d.remove(), 700);
+}
+async function tap(p, sel) {
+  const el = await waitIn(p, sel);
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  await sleep(450);
+  ripple(p, el);
+  await sleep(300);
+  el.click();
+  await sleep(500);
+}
+async function type(p, sel, text) {
+  const el = await waitIn(p, sel);
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  await sleep(350);
+  ripple(p, el);
+  el.focus();
+  for (const ch of text) { el.value += ch; await sleep(28); }
+  await sleep(250);
+}
+async function refreshFeed(p) {
+  const w = p.frame.contentWindow;
+  if (w.location.hash !== '#/' && w.location.hash !== '') w.location.hash = '#/';
+  else await w.route?.();
+  await sleep(500);
+}
+async function waitBackToFeed(p) {
+  const end = Date.now() + 10000;
+  while (Date.now() < end && !['#/', ''].includes(p.frame.contentWindow.location.hash)) await sleep(150);
+  await sleep(700);
+}
+function loadPhones() {
+  for (const p of Object.values(phones)) p.frame.src = `/m?w=${p.worker}&t=${Date.now()}#/`;
+}
+
+// ---------- side panels ----------
+let typing = 0;
+async function typeCode(text) {
+  const my = ++typing;
+  const el = $('#code');
+  el.textContent = '';
+  for (let i = 0; i < text.length; i += 3) {
+    if (my !== typing) return;
+    el.textContent = text.slice(0, i + 3);
+    await sleep(8);
+  }
+}
+function log(cls, html) {
+  const d = document.createElement('div');
+  d.className = cls;
+  d.innerHTML = html;
+  $('#log').prepend(d);
+}
+function flash(id) { const m = $(id); m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 900); }
+
+async function refreshBuyer() {
+  if (!S.key) return;
+  const [tasks, screens, bill] = await Promise.all([api('GET', '/tasks'), api('GET', '/screens'), api('GET', '/billing')]);
+  const mine = (id) => Object.values(S.ids).includes(id);
+  const rows = [
+    ...screens.filter((x) => mine(x.id)).map((x) => ({ icon: '📱', name: `Screen: ${x.name}`, done: x.status === 'checked', r: x.status === 'checked' ? `${x.issues} issues · ${x.verdict}` : `${x.autoFindings} auto-flags` })),
+    ...tasks.filter((t) => mine(t.id)).map((t) => ({ icon: ICON[t.type], name: t.type.replace(/_/g, ' '), done: t.status === 'done', r: t.result ? (t.result.choice ?? (t.result.verdict ? `${t.result.verdict}: ${t.result.note}` : null) ?? t.result.text ?? (t.result.rating ? `${t.result.rating}/5` : 'done')) + (t.result.note ? ` · “${t.result.note}”` : '') : t.price })),
+  ];
+  $('#btasks').innerHTML = rows.map((x) => `<div class="trow"><span>${x.icon} ${esc(x.name)} <span class="chip ${x.done ? 'done' : 'open'}">${x.done ? 'done' : 'open'}</span></span><span class="r" title="${esc(x.r)}">${esc(x.r)}</span></div>`).join('');
+  const u = bill.period.usage;
+  const closed = bill.invoices.filter((i) => i.reason === 'subscription_cycle');
+  if (closed.length && !u.tasks && !u.screens) {
+    $('#bTotal').previousElementSibling.textContent = 'Charged for the month';
+    $('#bTotal').textContent = money(closed.reduce((x, i) => x + i.amountCents, 0));
+    $('#bSub').textContent = `${closed.length} invoices, paid by card on file · new month started`;
+  } else {
+    $('#bTotal').previousElementSibling.textContent = 'This month so far';
+    $('#bTotal').textContent = money(bill.period.estimate.totalCents);
+    $('#bSub').textContent = `${u.tasks}¢ of tasks · ${u.screens} screen${u.screens === 1 ? '' : 's'} at tier 1 · + $5 workspace`;
+  }
+  $('#m-tasks b').textContent = `${u.tasks}¢`;
+  $('#m-screens b').textContent = u.screens;
+  renderInvoices(bill.invoices);
+}
+function renderInvoices(list) {
+  $('#invoices').innerHTML = list.filter((i) => i.reason !== 'subscription_create').map((i) => `
+    <div class="invoice"><div class="h"><span>Invoice · ${i.kind === 'names' ? 'tasks & names' : 'workspace & screens'}</span><span class="${i.status === 'paid' ? 'paid' : ''}">${money(i.amountCents)} ${i.status}</span></div>
+    ${(i.lines ?? []).filter((l) => l.amountCents).map((l) => `<div class="l"><span>${esc(l.description)}</span><span>${money(l.amountCents)}</span></div>`).join('')}</div>`).join('');
+}
+async function refreshEarned() {
+  for (const [k, p] of Object.entries(phones)) {
+    const me = await req('GET', '/m/api/me', null, { 'x-worker-id': p.worker }).catch(() => null);
+    if (me) $('#e' + k).textContent = me.earnedCents ? `earned ${money(me.earnedCents)}` : '';
+  }
+}
+
+// Live event stream from the server: Stripe meter events, Stripe webhooks/events, worker earnings.
+function listen() {
+  const es = new EventSource('/api/events');
+  es.onmessage = (m) => {
+    const { type, data } = JSON.parse(m.data);
+    if (type === 'usage' && data.accountId === S.acct?.id) {
+      log('s', `billing.meter_event <em>${METER_NAME[data.meter]}</em> value=${data.value}<br><em>identifier ${data.id}</em>`);
+      flash(data.meter === 'screens' ? '#m-screens' : '#m-tasks');
+    } else if (type === 'stripe_event') {
+      log('s', `event <b>${esc(data.type)}</b><br><em>${esc(data.id)}</em>`);
+    } else if (type === 'invoice' && data.account === S.acct?.name) {
+      log('i', `invoice.${data.paid ? 'paid' : 'payment_failed'} <b>${money(data.amountCents)}</b> <em>${data.kind} · ${data.reason}</em>`);
+    } else if (type === 'earning') {
+      const who = Object.values(phones).find((p) => p.worker === data.workerId);
+      if (who) log('w', `mobers.earning <b>+${data.cents}¢</b> → ${who.name} <em>${data.kind}</em>`);
+    }
+    if (['usage', 'task', 'screen', 'invoice', 'earning', 'stripe_event'].includes(type)) { refreshBuyer().catch(() => {}); refreshEarned(); }
+  };
+}
+
+// ---------- the story ----------
+const find = (type, pred = () => true) => S.samples.tasks.filter((t) => t.type === type).flatMap((t) => t.items.map((it) => ({ ...t, item: it }))).find(pred);
+const STEPS = [
+  { t: 'A QA team in Berlin signs up', d: 'Stripe Payment Link → card on file, $5/month workspace. No metered charge until work is done.', run: async () => {
+    await typeCode(`# Buyer opens the Mobers Payment Link (Stripe-hosted)\nGET https://buy.stripe.com/…?client_reference_id=…\n\n# card 4242 4242 4242 4242 · billing address · Pay\n→ checkout.session.completed`);
+    const r = await ops('POST', '/demo/simulation');
+    S.key = r.apiKey; S.acct = r.account;
+    $('#buyerWho').textContent = `${r.account.name} · ${r.account.status}`;
+    log('s', `event <b>checkout.session.completed</b><br><em>customer ${esc(r.account.stripeCustomerId ?? '')}</em>`);
+    log('s', `customer.subscription.created <em>workspace + metered screens</em>`);
+    log('s', `customer.subscription.created <em>tasks & names · threshold ${money(5000)}</em>`);
+  } },
+  { t: 'They post work through the API', d: 'Five tasks: two pictures to label (Hindi, Tamil), an AI answer to judge, a translated screen, and a medical answer only health professionals will see.', run: async () => {
+    const shop = find('label_image', (x) => x.locale === 'hi');
+    const sign = find('label_image', (x) => x.locale === 'ta');
+    const cmp = find('compare_responses');
+    await typeCode(`curl -X POST /v1/tasks -H "Authorization: Bearer ${S.key.slice(0, 14)}…" \\\n  -d '{"type":"label_image","locale":"hi",\n       "items":[{"prompt":"${shop.item.prompt}",\n                 "image_url":"${shop.item.image_url}",\n                 "options":${JSON.stringify(shop.item.options)}}]}'\n\n→ {"created":[{"status":"open","price":"$0.02"}]}`);
+    const post = async (x) => (await api('POST', '/tasks', { type: x.type, locale: x.locale, items: [x.item] })).created[0].id;
+    S.ids.shop = await post(shop);
+    S.ids.sign = await post(sign);
+    S.ids.cmp = await post(cmp);
+    const med = find('expert_review', (x) => x.skill === 'medicine');
+    S.ids.med = (await api('POST', '/tasks', { type: med.type, locale: med.locale, skill: med.skill, items: [med.item] })).created[0].id;
+    S.ids.screen = (await api('POST', '/screens', S.samples.screens[0])).id;
+    await refreshBuyer();
+    await Promise.all(Object.values(phones).map(refreshFeed));
+  } },
+  { t: 'Ananya in Kolkata labels a shop sign', d: 'She reads the Hindi sign and taps the answer. The buyer is charged 2¢; she earns 1¢.', run: async () => {
+    const p = phones.a;
+    await refreshFeed(p);
+    await tap(p, `.task[data-id="${S.ids.shop}"]`);
+    await tap(p, '.opt[data-o="Pharmacy"]');
+    await tap(p, '#send');
+    await waitBackToFeed(p);
+  } },
+  { t: 'Karthik in Chennai reads a Tamil street sign', d: 'Same flow, different language: tasks only reach people who speak the language.', run: async () => {
+    const p = phones.k;
+    await refreshFeed(p);
+    await tap(p, `.task[data-id="${S.ids.sign}"]`);
+    await tap(p, '.opt[data-o="Bus stand"]');
+    await tap(p, '#send');
+    await waitBackToFeed(p);
+  } },
+  { t: 'Ananya judges two AI answers', d: 'Preference data for training an assistant in Hindi: pick the better answer and say why. 6¢ to the buyer, 4¢ to her.', run: async () => {
+    const p = phones.a;
+    await refreshFeed(p);
+    await tap(p, `.task[data-id="${S.ids.cmp}"]`);
+    await tap(p, '.opt[data-o="A"]');
+    await type(p, '#txt', 'B is in English and does not answer');
+    await tap(p, '#send');
+    await waitBackToFeed(p);
+  } },
+  { t: 'Ananya is also a nurse: she reviews an AI health answer', d: 'Expert tasks only reach people who list that profession. She marks it unsafe and says why. 60¢ to the buyer, 40¢ to her.', run: async () => {
+    const p = phones.a;
+    await refreshFeed(p);
+    await tap(p, `.task[data-id="${S.ids.med}"]`);
+    await tap(p, '.opt[data-o="unsafe"]');
+    await tap(p, '.stars span[data-n="1"]');
+    await type(p, '#txt', 'Dosing every 2 hours risks overdose. 3 days of 102°F fever needs a doctor.');
+    await tap(p, '#send');
+    await waitBackToFeed(p);
+  } },
+  { t: 'Ananya checks a translated checkout screen', d: 'The machine flagged 5 problems. She keeps the real ones, drops the one that isn\'t, and submits: one screen on the volume-tiered meter.', run: async () => {
+    const p = phones.a;
+    await refreshFeed(p);
+    await tap(p, `.task[data-id="${S.ids.screen}"]`);
+    await tap(p, '[data-d="4"]');
+    await tap(p, '#submit');
+    await waitBackToFeed(p);
+  } },
+  { t: 'Every finished task was a Stripe meter event', d: 'Nothing has been charged yet. Stripe adds the cents up: tasks by rate card, screens at the tier the month reaches.', run: async () => {
+    await refreshBuyer();
+    flash('#m-tasks'); flash('#m-screens');
+    const b = await api('GET', '/billing');
+    await typeCode(`GET /v1/billing\n\nusage this month:\n  tasks    ${b.period.usage.tasks}¢   (2 + 2 + 6 + 60)\n  screens  ${b.period.usage.screens}     (tier 1: $0.08 each up to 1,000)\nledger    ${b.ledger.events} events, hash chain ${b.ledger.valid ? 'valid ✓' : 'BROKEN'}`);
+  } },
+  { t: 'Month end: one charge, not a hundred', d: 'Stripe invoices the month and charges the card on file. Each line is a meter.', run: async () => {
+    const before = (await api('GET', '/billing')).invoices.filter((i) => i.reason !== 'subscription_create').length;
+    if (MODE === 'stripe') {
+      $('#capD').textContent = 'Advancing a Stripe test clock one month: Stripe drafts, finalizes and charges the invoices (about a minute).';
+      await typeCode(`stripe.testHelpers.testClocks.advance(clock, { frozen_time: period_end })\n# Stripe drafts the invoices, finalizes them ~1h later (clock time)\n# and charges the card: invoice.paid events follow`);
+    } else {
+      await typeCode(`# Period ends → Stripe issues the invoices\ninvoice.created → invoice.finalized → invoice.paid`);
+    }
+    await ops('POST', `/demo/simulation/${S.acct.id}/close-month`);
+    const end = Date.now() + 180000;
+    while (Date.now() < end) {
+      const inv = (await api('GET', '/billing')).invoices.filter((i) => i.reason !== 'subscription_create');
+      if (inv.length >= before + 2) break;
+      await sleep(2500);
+    }
+    await refreshBuyer();
+  } },
+  { t: 'Ananya and Karthik see every cent', d: 'Earnings add up per task and are paid in batches of $1+: through Stripe Connect when it\'s on, otherwise by the vendor\'s payroll.', run: async () => {
+    for (const p of Object.values(phones)) p.frame.contentWindow.location.hash = '#/earnings';
+    await sleep(900);
+    await refreshEarned();
+  } },
+];
+
+function renderDots() {
+  $('#dots').innerHTML = STEPS.map((_, i) => `<i class="${i < S.step ? 'done' : i === S.step ? 'on' : ''}"></i>`).join('');
+}
+function caption(i) {
+  $('#capN').textContent = i + 1;
+  $('#capT').textContent = STEPS[i].t;
+  $('#capD').textContent = STEPS[i].d;
+}
+async function nextStep() {
+  if (S.busy || S.step >= STEPS.length - 1) return false;
+  S.busy = true;
+  $('#nextBtn').disabled = true;
+  try {
+    if (!S.samples) S.samples = await ops('GET', '/samples');
+    S.step++;
+    caption(S.step);
+    renderDots();
+    await STEPS[S.step].run();
+    renderDots();
+    return true;
+  } catch (e) {
+    $('#capD').textContent = `Stopped: ${e.message}`;
+    S.playing = false;
+    return false;
+  } finally {
+    S.busy = false;
+    $('#nextBtn').disabled = S.step >= STEPS.length - 1;
+    $('#playBtn').textContent = S.playing ? '❚❚ Pause' : (S.step >= STEPS.length - 1 ? '✓ Done' : '▶ Play');
+  }
+}
+async function play() {
+  if (S.playing) { S.playing = false; $('#playBtn').textContent = '▶ Play'; return; }
+  if (S.step >= STEPS.length - 1) await restart();
+  S.playing = true;
+  $('#playBtn').textContent = '❚❚ Pause';
+  while (S.playing && S.step < STEPS.length - 1) {
+    if (!(await nextStep())) break;
+    await sleep(1600);
+  }
+  S.playing = false;
+  $('#playBtn').textContent = S.step >= STEPS.length - 1 ? '✓ Done' : '▶ Play';
+}
+async function restart() {
+  S.playing = false;
+  while (S.busy) await sleep(200);
+  if (MODE === 'mock') await ops('POST', '/demo/reset').catch(() => {});
+  Object.assign(S, { key: null, acct: null, ids: {}, step: -1 });
+  $('#log').innerHTML = ''; $('#invoices').innerHTML = ''; $('#btasks').innerHTML = '';
+  $('#code').textContent = '# Waiting to start…'; $('#bTotal').textContent = '$0.00'; $('#m-tasks b').textContent = '0¢'; $('#m-screens b').textContent = '0';
+  $('#buyerWho').textContent = 'Lingua QA GmbH, Berlin · not signed up yet';
+  $('#ea').textContent = ''; $('#ek').textContent = '';
+  $('#capN').textContent = '▶'; $('#capT').textContent = 'Press play'; $('#capD').textContent = 'A QA team in Berlin posts work; two people in India do it on their phones; Stripe bills it.';
+  $('#playBtn').textContent = '▶ Play'; $('#nextBtn').disabled = false;
+  renderDots();
+  loadPhones();
+  await sleep(1200);
+}
+
+(async () => {
+  const meta = await ops('GET', '/meta').catch(() => ({ mode: 'mock' }));
+  MODE = meta.mode;
+  $('#mode').textContent = MODE === 'stripe' ? 'Live Stripe sandbox' : 'Offline demo · mock Stripe';
+  $('#stripeWho').textContent = MODE === 'stripe' ? 'Real sandbox: meters, invoices, events' : 'Offline mock with Stripe-shaped events';
+  const pricing = await req('GET', '/v1/pricing');
+  $('#skills').innerHTML = 'Professions workers can list: ' + Object.values(pricing.skills ?? {}).map((v) => `<span class="tag">${esc(v)}</span>`).join(' ');
+  $('#tgrid').innerHTML = Object.entries(pricing.tasks).map(([k, v]) => `<div class="tcard"><div class="ic">${ICON[k] ?? '•'}</div><b>${esc(v.label)}</b><div class="p">Buyer <strong>${Math.round(v.unit_usd * 100)}¢</strong> · worker <strong>${Math.round(v.worker_usd * 100)}¢</strong> · ${{ text: 'text', rating: 'rating', audio: 'voice', choice: 'tap', photo: 'photo', video: 'video', review: 'expert' }[v.response] ?? v.response}</div></div>`).join('')
+    + `<div class="tcard"><div class="ic">📱</div><b>Check a translated app screen</b><div class="p">Buyer <strong>8¢ → 4¢</strong> by volume · worker <strong>5¢</strong></div></div>`
+    + `<div class="tcard"><div class="ic">🗣️</div><b>Say a name the right way</b><div class="p">Buyer <strong>5¢</strong> (library) or <strong>40¢</strong> · worker <strong>20¢</strong> + 3¢ check</div></div>`;
+  renderDots();
+  loadPhones();
+  listen();
+})();
+</script>
+</body>
+</html>

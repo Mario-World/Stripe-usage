@@ -12,7 +12,7 @@ export const PLATFORMS = {
 };
 
 // Seed: what one public comparison post (Dec 2026, supplied by the user) reported. Unverified.
-const REPORTED = 'From a public comparison post, Dec 2026. Not checked by Vaani.';
+const REPORTED = 'From a public comparison post, Dec 2026. Not checked by Mobers.';
 export const SEED_OPPORTUNITIES = [
   { platform: 'mercor', title: 'Generalists and subject experts', screening: 'Resume, then an AI interview of about 20 minutes', payCycle: 'Weekly', paidVia: 'Stripe', mobile: 'partly', note: 'India is on the supported list.' },
   { platform: 'micro1', title: 'Subject experts, annotators, engineers', screening: 'AI interview with a recruiter bot, then a data exercise or coding task', payCycle: 'Twice a month', paidVia: 'Deel', mobile: 'partly' },

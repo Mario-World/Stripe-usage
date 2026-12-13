@@ -225,3 +225,35 @@ test('the signup invoice that Stripe sends before checkout.session.completed is 
   assert.equal(inv[0].amountCents, 500);
   assert.equal(inv[0].lines[0].amountCents, 500);
 });
+
+test('anyone tasks (voice, video, text) reach every worker; expert reviews only reach that profession', async () => {
+  const r = (await ops('POST', '/accounts', { name: 'Open Tasks Inc', monthlyCapUsd: 100 })).body;
+  await fetch(`${base}/mock/paylink/complete`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `client_reference_id=${r.account.id}&card=4242424242424242`, redirect: 'manual' });
+  await tick();
+  const call = (m, p, b) => req(m, '/v1' + p, b, { authorization: `Bearer ${r.apiKey}` });
+  // A worker with no Indian language and no profession still gets everyday tasks.
+  const anyone = (await req('POST', '/m/api/join', { name: 'Sam' })).body;
+  const [vid] = (await call('POST', '/tasks', { type: 'video_clip', locale: 'any', items: [{ prompt: 'Film your hands tying a shoelace' }] })).body.created;
+  const [voice] = (await call('POST', '/tasks', { type: 'voice_answer', locale: 'any', items: [{ prompt: 'Say how you would ask for directions' }] })).body.created;
+  assert.equal((await call('POST', '/tasks', { type: 'expert_review', locale: 'any', items: [{ prompt: 'x', source_text: 'y' }] })).body.error.code, 'need_skill');
+  assert.equal((await call('POST', '/tasks', { type: 'expert_review', locale: 'any', skill: 'astrology', items: [{ prompt: 'x', source_text: 'y' }] })).body.error.code, 'bad_skill');
+  const [med] = (await call('POST', '/tasks', { type: 'expert_review', locale: 'any', skill: 'medicine', items: [{ prompt: 'Is this safe?', source_text: 'Take both every 2 hours.' }] })).body.created;
+  const feed = (await worker(anyone.id, 'GET', '/feed')).body.map((c) => c.id);
+  assert.ok(feed.includes(vid.id) && feed.includes(voice.id));
+  assert.ok(!feed.includes(med.id));
+  assert.equal((await worker(anyone.id, 'POST', `/tasks/${med.id}/complete`, { verdict: 'unsafe', text: 'Dangerous dosing advice' })).status, 403);
+  // Ananya listed medicine: she sees it, and a review needs a verdict and a reason.
+  assert.ok((await worker('rev_ananya', 'GET', '/feed')).body.some((c) => c.id === med.id && c.skill === 'medicine'));
+  assert.equal((await worker('rev_ananya', 'POST', `/tasks/${med.id}/complete`, { verdict: 'unsafe', text: 'no' })).body.error.code, 'need_reason');
+  await worker('rev_ananya', 'POST', `/tasks/${med.id}/complete`, { verdict: 'unsafe', rating: 1, text: 'Every 2 hours is an overdose risk; 3-day fever needs a doctor.' });
+  assert.equal((await call('GET', `/tasks/${med.id}`)).body.result.verdict, 'unsafe');
+  // Video and voice from the phone; metered at their prices.
+  await worker(anyone.id, 'POST', `/tasks/${vid.id}/complete`, { videoBase64: AUDIO, videoMime: 'video/mp4' });
+  await worker(anyone.id, 'POST', `/tasks/${voice.id}/complete`, { audioBase64: AUDIO });
+  assert.equal((await fetch(base + (await call('GET', `/tasks/${vid.id}`)).body.result.video_url)).status, 200);
+  assert.equal((await call('GET', '/billing')).body.period.usage.tasks, 25 + 6 + 60);
+  // Listing a profession later opens those tasks.
+  await worker(anyone.id, 'POST', '/me', { skills: ['law'] });
+  const [law] = (await call('POST', '/tasks', { type: 'expert_review', locale: 'any', skill: 'law', items: [{ prompt: 'Accurate?', source_text: 'Deposit always returned.' }] })).body.created;
+  assert.ok((await worker(anyone.id, 'GET', '/feed')).body.some((c) => c.id === law.id));
+});

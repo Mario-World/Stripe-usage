@@ -8,7 +8,7 @@ import { Vaani, HttpError, vaaniEmptyState } from './service.js';
 import { VaaniStripe, VaaniMock, MetronomeMirror } from './billing.js';
 import { SAMPLE_SCREENS, SAMPLE_TASKS } from './samples.js';
 import { LedgerPayouts, StripeConnectPayouts } from './payouts.js';
-import { SCREEN_TIERS, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, TASK_TYPES, DEFAULT_NAMES_THRESHOLD_CENTS } from './pricing.js';
+import { SCREEN_TIERS, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, TASK_TYPES, DEFAULT_NAMES_THRESHOLD_CENTS, SKILLS } from './pricing.js';
 import { LOCALES, ISSUE_TYPES } from './checks.js';
 
 export function loadVaaniConfig(env = process.env) {
@@ -89,6 +89,7 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
     }
     res.json(await vaani.handleEvent(event));
   }));
+  app.use('/m/api', express.json({ limit: '36mb' })); // phone uploads: short videos
   app.use(express.json({ limit: '6mb' }));
 
   // ---------- public ----------
@@ -97,7 +98,8 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
       currency: 'usd',
       screen_checks: { tiers_mode: 'volume', tiers: SCREEN_TIERS.map((t) => ({ up_to: t.upTo ?? 'inf', unit_usd: t.unitCents / 100 })) },
       name_pronunciation: { library_usd: NAME_LIBRARY_CENTS / 100, custom_recording_usd: NAME_CUSTOM_CENTS / 100, charged_when_owed_reaches_usd: DEFAULT_NAMES_THRESHOLD_CENTS / 100 },
-      tasks: Object.fromEntries(Object.entries(TASK_TYPES).map(([k, v]) => [k, { label: v.label, unit_usd: v.cents / 100, response: v.response }])),
+      tasks: Object.fromEntries(Object.entries(TASK_TYPES).map(([k, v]) => [k, { label: v.label, unit_usd: v.cents / 100, worker_usd: v.workerCents / 100, response: v.response }])),
+      skills: SKILLS,
       locales: Object.fromEntries(Object.entries(LOCALES).map(([k, v]) => [k, v.name])),
     }),
   );
@@ -147,6 +149,7 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
     }
   });
   m.get('/me', (req, res) => res.json(vaani.workerSummary(req.worker.id)));
+  m.post('/me', wrap(async (req, res) => res.json(vaani.updateWorker(req.worker.id, req.body))));
   m.get('/feed', (req, res) => res.json(vaani.workerFeed(req.worker.id)));
   m.get('/payouts', (req, res) => res.json(vaani.payouts.status(req.worker)));
   m.post('/payouts/onboard', wrap(async (req, res) => res.json(await vaani.payouts.onboard(req.worker, req.body))));
@@ -179,6 +182,23 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
   ops.get('/accounts', (req, res) => res.json(store.state.accounts.map((a) => vaani.publicAccount(a))));
   ops.post('/accounts/:id/close-month', wrap(async (req, res) => res.json(await vaani.closeMonth(vaani.account(req.params.id)))));
   ops.get('/workers', (req, res) => res.json(store.state.reviewers.map((w) => vaani.workerSummary(w.id))));
+  // ---------- website simulation ----------
+  ops.post('/demo/simulation', wrap(async (req, res) => {
+    const r = vaani.createAccount({ name: 'Lingua QA GmbH (Berlin)', email: 'qa@lingua.example', monthlyCapUsd: 200, namesThresholdUsd: 50 });
+    const a = vaani.account(r.account.id);
+    const signup = await billing.demoSignup({ accountId: a.id, email: a.email, name: a.name });
+    if (signup.event) await vaani.handleEvent(signup.event);
+    if (signup.clockId) a.demoClockId = signup.clockId;
+    store.save();
+    res.json({ apiKey: r.apiKey, account: vaani.publicAccount(a), signupUrl: r.signupUrl, mode: billing.mode });
+  }));
+  ops.post('/demo/simulation/:id/close-month', wrap(async (req, res) => {
+    const a = vaani.account(req.params.id);
+    if (billing.mode === 'mock') return res.json({ invoices: await vaani.closeMonth(a) });
+    if (!a.demoClockId) throw new HttpError(400, 'no_clock', 'Only simulation accounts have a test clock.');
+    billing.demoCloseMonth({ clockId: a.demoClockId, subscriptionId: a.screensSubscriptionId }).catch((e) => log('close month failed', e.message));
+    res.json({ started: true, note: 'Stripe is advancing the test clock; invoices arrive as events in about a minute.' });
+  }));
   ops.post('/payouts/run', wrap(async (req, res) => res.json(await vaani.payouts.run())));
   ops.get('/stripe/events', (req, res) => res.json((store.state.stripeEvents ?? []).slice().reverse()));
   ops.post('/sources/import', wrap(async (req, res) => res.json(vaani.importListings(req.body.listings ?? req.body))));

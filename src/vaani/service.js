@@ -6,7 +6,10 @@ import { newId } from '../store.js';
 import { runChecks, LOCALES, ISSUE_TYPES } from './checks.js';
 import { normalizeName, nameParts, SEED_LIBRARY } from './names.js';
 import { SEED_OPPORTUNITIES, normalizeListing } from './sources.js';
-import { monthEstimate, screensAmountCents, DEFAULT_NAMES_THRESHOLD_CENTS, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, TASK_TYPES, WORKER_PAY_CENTS, fmtCents } from './pricing.js';
+import { monthEstimate, screensAmountCents, DEFAULT_NAMES_THRESHOLD_CENTS, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, TASK_TYPES, WORKER_PAY_CENTS, SKILLS, REVIEW_VERDICTS, fmtCents } from './pricing.js';
+
+// Tasks can be for one language or for anyone ('any').
+const localeName = (l) => (l === 'any' ? 'Any language' : LOCALES[l]?.name ?? l);
 
 export class HttpError extends Error {
   constructor(status, code, message, extra = {}) {
@@ -24,8 +27,8 @@ export function vaaniEmptyState() {
   return {
     accounts: [],
     reviewers: [
-      { id: 'rev_ananya', name: 'Ananya (Kolkata)', languages: ['hi', 'bn'] },
-      { id: 'rev_karthik', name: 'Karthik (Chennai)', languages: ['ta'] },
+      { id: 'rev_ananya', name: 'Ananya (Kolkata)', languages: ['hi', 'bn'], skills: ['medicine'] },
+      { id: 'rev_karthik', name: 'Karthik (Chennai)', languages: ['ta'], skills: ['software'] },
       { id: 'rev_meera', name: 'Meera (Bengaluru)', languages: ['hi', 'ta'] },
       { id: 'rev_sourav', name: 'Sourav (Delhi)', languages: ['hi', 'bn'] },
     ],
@@ -443,12 +446,21 @@ export class Vaani {
   }
 
   // ---------------- workers: no sign-up, just a name and languages ----------------
-  joinWorker({ name, languages }) {
+  joinWorker({ name, languages, skills }) {
     const langs = (languages ?? []).filter((l) => LOCALES[l]);
-    if (!name || !langs.length) throw new HttpError(400, 'bad_worker', 'Give a display name and at least one language (hi, ta, bn).');
-    const w = { id: newId('rev'), name: String(name).slice(0, 40), languages: langs, joinedAt: now() };
+    if (!name) throw new HttpError(400, 'bad_worker', 'Give a display name.');
+    // Languages are optional now: everyday voice, video and text tasks are open to anyone.
+    const w = { id: newId('rev'), name: String(name).slice(0, 40), languages: langs, skills: (skills ?? []).filter((k) => SKILLS[k]), joinedAt: now() };
     this.s.reviewers.push(w);
     this.audit(`worker:${w.id}`, 'worker.joined', { languages: langs });
+    return w;
+  }
+
+  updateWorker(workerId, { languages, skills }) {
+    const w = this.reviewer(workerId);
+    if (languages) w.languages = languages.filter((l) => LOCALES[l]);
+    if (skills) w.skills = skills.filter((k) => SKILLS[k]);
+    this.store.save();
     return w;
   }
 
@@ -491,9 +503,15 @@ export class Vaani {
       }
     }
     for (const t of this.s.tasks) {
-      if (t.status === 'open' && speaks(t.locale)) cards.push({ kind: 'task', taskType: t.type, id: t.id, locale: t.locale, title: TASK_TYPES[t.type].label, detail: t.prompt.slice(0, 80), payCents: TASK_TYPES[t.type].workerCents });
+      if (t.status === 'open' && this.canDo(w, t)) cards.push({ kind: 'task', taskType: t.type, id: t.id, locale: t.locale === 'any' ? null : t.locale, skill: t.skill ?? null, skillLabel: t.skill ? SKILLS[t.skill] : null, title: TASK_TYPES[t.type].label, detail: t.prompt.slice(0, 80), payCents: TASK_TYPES[t.type].workerCents });
     }
     return cards.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || b.payCents - a.payCents);
+  }
+
+  canDo(w, t) {
+    const lang = t.locale === 'any' || w.languages.includes(t.locale);
+    const skill = !t.skill || (w.skills ?? []).includes(t.skill);
+    return lang && skill;
   }
 
   entryForWorker(entryId) {
@@ -534,11 +552,13 @@ export class Vaani {
   }
 
   // ---------------- open task API ----------------
-  postTasks(a, { type, locale, items, callback_url }) {
+  postTasks(a, { type, locale, skill, items, callback_url }) {
     this.requireActive(a);
     const tt = TASK_TYPES[type];
     if (!tt) throw new HttpError(400, 'bad_type', `type must be one of ${Object.keys(TASK_TYPES).join(', ')}`);
-    if (!LOCALES[locale]) throw new HttpError(400, 'bad_locale', `locale must be one of ${Object.keys(LOCALES).join(', ')}`);
+    if (locale !== 'any' && !LOCALES[locale]) throw new HttpError(400, 'bad_locale', `locale must be 'any' or one of ${Object.keys(LOCALES).join(', ')}`);
+    if (skill != null && !SKILLS[skill]) throw new HttpError(400, 'bad_skill', `skill must be one of ${Object.keys(SKILLS).join(', ')}`);
+    if (type === 'expert_review' && !skill) throw new HttpError(400, 'need_skill', 'expert_review needs a skill, e.g. "medicine" or "law", so it reaches the right professionals.');
     if (!Array.isArray(items) || !items.length || items.length > 500) throw new HttpError(400, 'bad_items', 'items must be an array of 1 to 500 tasks.');
     if (callback_url && !/^https?:\/\//.test(callback_url)) throw new HttpError(400, 'bad_callback', 'callback_url must be http(s).');
     const est = monthEstimate(this.periodUsage(a));
@@ -563,11 +583,12 @@ export class Vaani {
         if (options.length < 2 || options.length > 8) throw new HttpError(400, 'bad_item', `${type} needs 2 to 8 options.`);
       }
       if (type === 'label_image' && !it.image_url) throw new HttpError(400, 'bad_item', 'label_image needs an image_url.');
+      if (type === 'expert_review' && !it.source_text) throw new HttpError(400, 'bad_item', 'expert_review needs source_text: the AI output to review.');
       const t = {
         id: newId('tsk'), accountId: a.id, type, locale, prompt,
         sourceText: it.source_text ?? null, audioUrl: url(it.audio_url, 'audio_url'), imageUrl: url(it.image_url, 'image_url'),
         options, responseA: it.response_a ? String(it.response_a).slice(0, 4000) : null, responseB: it.response_b ? String(it.response_b).slice(0, 4000) : null,
-        externalId: it.external_id ?? null, callbackUrl: callback_url ?? null, priceCents: tt.cents, status: 'open', result: null, createdAt: now(),
+        skill: skill ?? null, externalId: it.external_id ?? null, callbackUrl: callback_url ?? null, priceCents: tt.cents, status: 'open', result: null, createdAt: now(),
       };
       this.s.tasks.push(t);
       return t;
@@ -579,15 +600,15 @@ export class Vaani {
 
   taskView(t) {
     const { accountId, ...rest } = t;
-    return { ...rest, price: fmtCents(t.priceCents), localeName: LOCALES[t.locale].name };
+    return { ...rest, price: fmtCents(t.priceCents), localeName: localeName(t.locale), skillLabel: t.skill ? SKILLS[t.skill] : null, verdicts: t.type === 'expert_review' ? REVIEW_VERDICTS : undefined };
   }
 
-  async completeTask(taskId, workerId, { text, rating, choice, audioBase64, mime = 'audio/webm', photoBase64, photoMime = 'image/jpeg' }) {
+  async completeTask(taskId, workerId, { text, rating, choice, verdict, audioBase64, mime = 'audio/webm', photoBase64, photoMime = 'image/jpeg', videoBase64, videoMime = 'video/webm' }) {
     const t = this.s.tasks.find((x) => x.id === taskId);
     if (!t) throw new HttpError(404, 'not_found', 'Task not found');
     if (t.status !== 'open') throw new HttpError(409, 'taken', 'Someone already finished this task.');
     const w = this.reviewer(workerId);
-    if (!w.languages.includes(t.locale)) throw new HttpError(403, 'wrong_language', 'Not one of your languages.');
+    if (!this.canDo(w, t)) throw new HttpError(403, 'not_for_you', t.skill && !(w.skills ?? []).includes(t.skill) ? `This task is for: ${SKILLS[t.skill]}.` : 'Not one of your languages.');
     const tt = TASK_TYPES[t.type];
     let result;
     if (tt.response === 'text') {
@@ -600,6 +621,22 @@ export class Vaani {
     } else if (tt.response === 'choice') {
       if (!t.options.includes(choice)) throw new HttpError(400, 'bad_choice', 'Pick one of the options.');
       result = { choice, note: text ? String(text).slice(0, 500) : null };
+    } else if (tt.response === 'review') {
+      if (!REVIEW_VERDICTS[verdict]) throw new HttpError(400, 'bad_verdict', `verdict must be one of ${Object.keys(REVIEW_VERDICTS).join(', ')}`);
+      const note = String(text ?? '').trim();
+      if (note.length < 10) throw new HttpError(400, 'need_reason', 'Say what is right or wrong, in a sentence or two.');
+      const r = rating == null ? null : Number(rating);
+      if (r != null && !(r >= 1 && r <= 5)) throw new HttpError(400, 'bad_rating', 'Rating must be 1 to 5.');
+      result = { verdict, rating: r, note: note.slice(0, 2000), skill: t.skill };
+    } else if (tt.response === 'video') {
+      const buf = Buffer.from(String(videoBase64 ?? ''), 'base64');
+      if (buf.length < 200 || buf.length > 25_000_000) throw new HttpError(400, 'bad_video', 'Video is empty or over 25 MB: keep it under about 20 seconds.');
+      const ext = videoMime.includes('mp4') ? 'mp4' : videoMime.includes('quicktime') ? 'mov' : 'webm';
+      fs.mkdirSync(this.audioDir, { recursive: true });
+      t.mediaFile = `${t.id}.${ext}`;
+      t.mediaMime = videoMime;
+      fs.writeFileSync(path.join(this.audioDir, t.mediaFile), buf);
+      result = { video_url: `/media/task/${t.id}`, note: text ? String(text).slice(0, 500) : null };
     } else if (tt.response === 'photo') {
       const buf = Buffer.from(String(photoBase64 ?? ''), 'base64');
       if (buf.length < 200 || buf.length > 5_000_000) throw new HttpError(400, 'bad_photo', 'Photo is empty or too large.');

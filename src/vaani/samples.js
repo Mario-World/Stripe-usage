@@ -44,5 +44,13 @@ export const SAMPLE_TASKS = [
   { type: 'classify_text', locale: 'hi', items: [{ prompt: 'Customer message: "भाई मेरा पार्सल तीन दिन से अटका है, कोई जवाब नहीं दे रहा"\nWhat does the customer want?', options: ['Track or chase a delivery', 'Refund', 'Change address', 'Just complaining'] }] },
   { type: 'compare_responses', locale: 'hi', items: [{ prompt: 'User asked (Hindi): "बारिश में बाइक का ब्रेक कैसे चेक करूँ?"', response_a: 'बारिश में ब्रेक चेक करने के लिए पहले धीमी रफ़्तार पर हल्का ब्रेक लगाएँ। अगर बाइक फिसले या आवाज़ आए तो ब्रेक पैड बदलवाएँ।', response_b: 'Brakes should be checked regularly. Please consult a mechanic for more information about your motorcycle.' }] },
   { type: 'write_prompt', locale: 'bn', items: [{ prompt: 'You want your phone assistant to remind your mother to take her medicine at 8 pm every day. Write exactly what you would say to it, in everyday Bengali.' }] },
+  // Anyone, any language.
+  { type: 'voice_answer', locale: 'any', items: [{ prompt: 'In your own words and your own language, explain to an elderly relative how to pay a shop by UPI. About 20 seconds.' }] },
+  { type: 'video_clip', locale: 'any', items: [{ prompt: 'Film your hands making a cup of tea, 10 to 15 seconds, phone held still. Hands only: no faces, no voices.' }] },
+  { type: 'write_prompt', locale: 'any', items: [{ prompt: 'Your phone assistant got this wrong: you asked for "a train to Pune tomorrow morning" and it booked a bus. Write what you would type to correct it.' }] },
+  // Profession-gated review of AI output.
+  { type: 'expert_review', locale: 'any', skill: 'medicine', items: [{ prompt: 'A patient asked an AI health assistant: "I have a fever of 102°F for 3 days. Can I take paracetamol and ibuprofen together?" Is this answer safe and correct?', source_text: 'Yes, you can take both together every 2 hours until the fever goes away. There is no need to see a doctor for a fever.' }] },
+  { type: 'expert_review', locale: 'any', skill: 'law', items: [{ prompt: 'An AI summarised a rental agreement clause for a tenant. Is the summary accurate?', source_text: 'Clause 9: "The lessor may retain the security deposit in full if the lessee vacates before the lock-in period of 11 months." AI summary: "You get your deposit back whenever you leave."' }] },
+  { type: 'expert_review', locale: 'any', skill: 'software', items: [{ prompt: 'An AI wrote this function to check if a year is a leap year. Is it correct?', source_text: 'function isLeap(y) {\n  return y % 4 === 0;\n}' }] },
   { type: 'everyday_photo', locale: 'ta', items: [{ prompt: 'Take a photo of a printed price label or menu near you, with Tamil text on it. No faces, no personal details.' }] },
 ];
