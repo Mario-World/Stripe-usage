@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<title>Vaani · Earn with your language</title>
+<style>
+  :root { --ink:#14213d; --muted:#5c677d; --line:#e3e6ee; --bg:#f6f7fb; --card:#fff; --accent:#e85d04; --ok:#2b9348; --bad:#c1121f; --chip:#eef1f8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui, -apple-system, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Bengali", sans-serif; color:var(--ink); background:var(--bg); }
+  header { position:sticky; top:0; z-index:5; background:var(--ink); color:#fff; padding:12px 16px calc(12px); display:flex; align-items:center; gap:10px; }
+  header .brand { font-weight:700; font-size:18px; }
+  header .earn { margin-left:auto; text-align:right; font-size:12px; opacity:.85; }
+  header .earn b { display:block; font-size:20px; opacity:1; }
+  main { max-width:560px; margin:0 auto; padding:14px 14px 90px; }
+  h1 { font-size:22px; margin:6px 0 4px; }
+  h2 { font-size:17px; margin:18px 0 8px; }
+  p.sub { color:var(--muted); margin:0 0 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:10px 0; }
+  .task { display:flex; gap:12px; align-items:center; cursor:pointer; }
+  .task .ico { width:42px; height:42px; border-radius:12px; background:var(--chip); display:grid; place-items:center; font-size:20px; flex:none; }
+  .task .t { font-weight:600; }
+  .task .d { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:60vw; }
+  .task .pay { margin-left:auto; font-weight:700; color:var(--ok); white-space:nowrap; }
+  .urgent { border-color:var(--accent); box-shadow:0 0 0 2px #e85d0422; }
+  .tag { display:inline-block; font-size:11px; padding:2px 8px; border-radius:99px; background:var(--chip); color:var(--muted); margin-right:4px; }
+  .tag.hot { background:#fff0e6; color:var(--accent); }
+  .tag.blocker { background:#fde8ea; color:var(--bad); }
+  .tag.major { background:#fff3d6; color:#a05a00; }
+  button, .btn { font:inherit; border:0; border-radius:12px; padding:13px 16px; background:var(--ink); color:#fff; font-weight:600; width:100%; cursor:pointer; }
+  button.ghost { background:var(--chip); color:var(--ink); }
+  button.ok { background:var(--ok); } button.bad { background:var(--bad); }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  input, textarea, select { font:inherit; width:100%; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  textarea { min-height:96px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { padding:10px 14px; border-radius:99px; border:1px solid var(--line); background:#fff; cursor:pointer; user-select:none; }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .el { border-top:1px solid var(--line); padding:10px 0; }
+  .el:first-child { border-top:0; }
+  .el .src { font-size:12px; color:var(--muted); }
+  .el .txt { font-size:18px; }
+  .finding { margin-top:6px; padding:8px 10px; border-radius:10px; background:#fff8f0; font-size:14px; }
+  .finding.dismissed .msg { opacity:.45; text-decoration:line-through; }
+  .addlink { background:none; color:var(--accent); padding:6px 0 0; width:auto; font-size:14px; font-weight:600; }
+  .finding .acts { display:flex; gap:6px; margin-top:6px; }
+  .finding .acts button { padding:7px 10px; font-size:13px; width:auto; }
+  .big { font-size:30px; text-align:center; margin:10px 0 2px; }
+  .center { text-align:center; } .muted { color:var(--muted); font-size:14px; }
+  .rec { width:96px; height:96px; border-radius:50%; margin:14px auto; display:grid; place-items:center; font-size:34px; background:var(--bad); color:#fff; cursor:pointer; border:0; }
+  .rec.on { animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 14px #c1121f33; } }
+  .stars { display:flex; justify-content:center; gap:6px; font-size:36px; }
+  .stars span { cursor:pointer; color:#ccd; } .stars span.on { color:#f4a100; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 18px; border-radius:12px; z-index:20; max-width:90vw; box-shadow:0 6px 20px #0003; }
+  .toast.err { background:var(--bad); }
+  nav.tabs { position:fixed; bottom:0; left:0; right:0; display:flex; background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:6; }
+  nav.tabs a { flex:1; text-align:center; padding:12px 0; color:var(--muted); text-decoration:none; font-size:13px; }
+  nav.tabs a.on { color:var(--ink); font-weight:700; }
+  .empty { text-align:center; color:var(--muted); padding:40px 10px; }
+  .back { background:none; color:var(--ink); padding:4px 0; width:auto; font-weight:500; }
+  audio { width:100%; margin:8px 0; }
+  .ledger div { display:flex; justify-content:space-between; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">वाणी Vaani</div>
+  <div class="earn" id="earn" hidden>Earned<b id="earnAmt">$0.00</b></div>
+</header>
+<main id="view"></main>
+<nav class="tabs" id="tabs" hidden>
+  <a href="#/" data-tab="feed">Tasks</a>
+  <a href="#/earnings" data-tab="earnings">Earnings</a>
+  <a href="#/me" data-tab="me">Me</a>
+</nav>
+
+<script>
+const LANGS = { hi: 'हिन्दी Hindi', ta: 'தமிழ் Tamil', bn: 'বাংলা Bengali' };
+const ICONS = { screen_check: '📱', record_name: '🎙️', verify_name: '✅', task: '✍️' };
+const TASK_ICONS = { translate: '🌐', rate_translation: '⭐', transcribe: '📝', record_phrase: '🎙️' };
+const $ = (s, r = document) => r.querySelector(s);
+const view = $('#view');
+const money = (c) => '$' + (c / 100).toFixed(2);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Demo shortcut: /m?as=rev_ananya signs in as a seeded worker.
+const qs = new URLSearchParams(location.search);
+if (qs.get('as')) { localStorage.setItem('vaani_worker', qs.get('as')); history.replaceState(null, '', location.pathname + location.hash); }
+let me = localStorage.getItem('vaani_worker');
+
+async function call(method, path, body) {
+  const r = await fetch('/m/api' + path, { method, headers: { 'content-type': 'application/json', 'x-worker-id': me ?? '' }, body: body && JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== '/join') { localStorage.removeItem('vaani_worker'); me = null; route(); throw new Error('Please join again'); }
+  if (!r.ok) throw new Error(data.error?.message ?? `Error ${r.status}`);
+  return data;
+}
+
+function toast(msg, err) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (err ? ' err' : '');
+  t.textContent = msg;
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2600);
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
+
+async function refreshEarn() {
+  if (!me) return;
+  const s = await call('GET', '/me');
+  $('#earnAmt').textContent = money(s.earnedCents);
+  return s;
+}
+
+// ---------- screens ----------
+function joinView() {
+  $('#earn').hidden = true; $('#tabs').hidden = true;
+  const picked = new Set();
+  view.innerHTML = `
+    <h1>Earn with your language</h1>
+    <p class="sub">Check app screens, say names, translate short lines. A few cents a task, right from your phone. No forms, no setup.</p>
+    <div class="card">
+      <label>Your name</label><input id="nm" placeholder="e.g. Riya" autocomplete="name">
+      <label>Languages you speak natively</label>
+      <div class="chips">${Object.entries(LANGS).map(([k, v]) => `<div class="chip" data-l="${k}">${v}</div>`).join('')}</div>
+      <div style="height:14px"></div>
+      <button id="go">Start earning</button>
+    </div>
+    <p class="muted center">Earnings are paid by the QA vendor at month end. Every task you do is listed in the app.</p>`;
+  view.querySelectorAll('.chip').forEach((c) => c.onclick = () => { c.classList.toggle('on'); picked.has(c.dataset.l) ? picked.delete(c.dataset.l) : picked.add(c.dataset.l); });
+  $('#go').onclick = guard(async () => {
+    const w = await call('POST', '/join', { name: $('#nm').value.trim(), languages: [...picked] });
+    me = w.id; localStorage.setItem('vaani_worker', me);
+    toast(`Welcome, ${w.name}!`);
+    location.hash = '#/'; route();
+  });
+}
+
+let showAllLibrary = false;
+async function feedView() {
+  const [s, all] = await Promise.all([refreshEarn(), call('GET', '/feed')]);
+  // Recordings nobody is waiting on are backlog: show two, fold the rest so paid work stays on screen.
+  const backlog = all.filter((c) => c.kind === 'record_name' && !c.urgent);
+  const rest = all.filter((c) => !backlog.includes(c));
+  const feed = [...rest, ...(showAllLibrary ? backlog : backlog.slice(0, 2))];
+  const hidden = showAllLibrary ? 0 : Math.max(0, backlog.length - 2);
+  view.innerHTML = `
+    <h1>Hi ${esc(s.worker.name)}</h1>
+    <p class="sub">${s.worker.languages.map((l) => LANGS[l]).join(' · ')} · today ${money(s.earnedTodayCents)}</p>
+    ${feed.length ? feed.map((c) => `
+      <div class="card task ${c.urgent ? 'urgent' : ''}" data-k="${c.kind}" data-id="${c.id}">
+        <div class="ico">${c.kind === 'task' ? TASK_ICONS[c.taskType] ?? ICONS.task : ICONS[c.kind]}</div>
+        <div style="min-width:0">
+          <div class="t">${esc(c.title)}</div>
+          <div class="d">${c.urgent ? '<span class="tag hot">customer waiting</span>' : ''}${c.locale ? `<span class="tag">${c.locale}</span>` : ''}${esc(c.detail)}</div>
+        </div>
+        <div class="pay">${money(c.payCents)}</div>
+      </div>`).join('') : '<div class="empty">No tasks right now.<br>New work shows up here on its own.</div>'}
+    ${hidden ? `<button class="ghost" id="more">${hidden} more names to record for the library</button>` : ''}`;
+  if ($('#more')) $('#more').onclick = () => { showAllLibrary = true; feedView(); };
+  view.querySelectorAll('.task').forEach((el) => el.onclick = () => {
+    const k = el.dataset.k;
+    location.hash = `#/${k === 'screen_check' ? 'screen' : k === 'record_name' ? 'record' : k === 'verify_name' ? 'verify' : 'task'}/${el.dataset.id}`;
+  });
+}
+
+const backBtn = '<button class="back" onclick="location.hash=\'#/\'">← Tasks</button>';
+
+async function screenView(id) {
+  const x = await call('GET', `/screens/${id}`);
+  const decisions = {};
+  const added = [];
+  const reviewerTypes = Object.entries(x.issueTypes);
+  const draw = () => {
+    view.innerHTML = `${backBtn}
+      <h1>${esc(x.name)}</h1>
+      <p class="sub">${esc(x.app)} · ${esc(x.localeName)} · pays ${money(5)}<br>Read each label as a user would. Keep the problems that are real, drop the ones that aren't, add anything we missed.</p>
+      <div class="card">
+        ${x.elements.map((el) => {
+          const f = x.autoFindings.map((f, i) => ({ ...f, i })).filter((f) => f.elementId === el.id);
+          const mine = added.filter((a) => a.elementId === el.id);
+          return `<div class="el">
+            <div class="src">${esc(el.id)} · English: “${esc(el.source)}”</div>
+            <div class="txt">${esc(el.text) || '<i class="muted">(empty)</i>'}</div>
+            ${f.map((f) => `<div class="finding ${decisions[f.i] === 'dismiss' ? 'dismissed' : ''}">
+                <span class="msg"><span class="tag ${f.severity}">${esc(x.issueTypes[f.type]?.label ?? f.type)}</span> ${esc(f.message)}</span>
+                <div class="acts"><button class="${decisions[f.i] === 'dismiss' ? 'ghost' : 'ok'}" data-c="${f.i}">Real problem</button><button class="${decisions[f.i] === 'dismiss' ? 'bad' : 'ghost'}" data-d="${f.i}">Not a problem</button></div>
+              </div>`).join('')}
+            ${mine.map((a) => `<div class="finding"><span class="tag ${x.issueTypes[a.type].severity}">${esc(x.issueTypes[a.type].label)}</span> ${esc(a.note)}${a.suggestion ? ` → <b>${esc(a.suggestion)}</b>` : ''}</div>`).join('')}
+            <button class="addlink" data-add="${esc(el.id)}">+ Add a problem</button>
+          </div>`;
+        }).join('')}
+      </div>
+      <div id="addForm"></div>
+      <button id="submit">Submit report · earn ${money(5)}</button>`;
+    view.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { delete decisions[b.dataset.c]; draw(); });
+    view.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => { decisions[b.dataset.d] = 'dismiss'; draw(); });
+    view.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => {
+      $('#addForm').innerHTML = `<div class="card"><b>Problem on “${esc(b.dataset.add)}”</b>
+        <label>What kind</label><select id="ty">${reviewerTypes.map(([k, v]) => `<option value="${k}" ${k === 'mistranslation' ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
+        <label>What's wrong</label><input id="no" placeholder="e.g. sounds too formal">
+        <label>Better wording (optional)</label><input id="su">
+        <div style="height:10px"></div><button id="addOk">Add</button></div>`;
+      $('#addForm').scrollIntoView({ behavior: 'smooth' });
+      $('#addOk').onclick = () => { added.push({ elementId: b.dataset.add, type: $('#ty').value, note: $('#no').value || x.issueTypes[$('#ty').value].label, suggestion: $('#su').value || null }); draw(); };
+    });
+    $('#submit').onclick = guard(async () => {
+      $('#submit').disabled = true;
+      const r = await call('POST', `/screens/${id}/review`, { decisions, added });
+      toast(`Report sent · ${r.review.issues.length} problems · +${money(5)}`);
+      location.hash = '#/';
+    });
+  };
+  draw();
+}
+
+// ---------- audio ----------
+function blobToBase64(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+}
+
+// A mic button that records with MediaRecorder; falls back to the phone's own recorder via a file input.
+function recorder(el, onReady) {
+  let rec, chunks = [];
+  const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  el.innerHTML = `
+    ${canRecord ? '<button class="rec" id="mic">🎙️</button><p class="center muted" id="micHint">Tap to record, tap again to stop</p>' : ''}
+    <label>${canRecord ? 'Or upload' : 'Record with your phone'}</label>
+    <input type="file" accept="audio/*" capture id="file">
+    <audio id="play" controls hidden></audio>`;
+  const done = (blob) => { const a = $('#play', el); a.src = URL.createObjectURL(blob); a.hidden = false; onReady(blob); };
+  $('#file', el).onchange = (e) => e.target.files[0] && done(e.target.files[0]);
+  if (!canRecord) return;
+  const mic = $('#mic', el);
+  mic.onclick = guard(async () => {
+    if (rec?.state === 'recording') { rec.stop(); return; }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(stream); chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); mic.classList.remove('on'); mic.textContent = '🎙️'; $('#micHint', el).textContent = 'Tap to record again'; done(new Blob(chunks, { type: rec.mimeType || 'audio/webm' })); };
+    rec.start(); mic.classList.add('on'); mic.textContent = '■'; $('#micHint', el).textContent = 'Recording… tap to stop';
+  });
+}
+
+async function recordView(id) {
+  const [e, s] = await Promise.all([call('GET', `/names/${id}`), call('GET', '/me')]);
+  let blob = null;
+  const langs = e.lang ? [e.lang] : s.worker.languages;
+  view.innerHTML = `${backBtn}
+    <h1>Say this name</h1>
+    <div class="card center">
+      <div class="big">${esc(e.native ?? e.name)}</div>
+      <div class="muted">${esc(e.name)}${e.respelling ? ` · ${esc(e.respelling)}` : ''}</div>
+      ${e.status === 'needs_rerecord' ? '<p><span class="tag hot">A customer said the last recording was wrong</span></p>' : ''}
+    </div>
+    <div class="card">
+      <p class="muted" style="margin-top:0">Say it once, clearly, the way the person would say their own name. Another native speaker checks it before anyone hears it.</p>
+      <div id="rec"></div>
+      ${!e.lang ? `<label>Language</label><select id="lg">${langs.map((l) => `<option value="${l}">${LANGS[l]}</option>`).join('')}</select>` : ''}
+      ${!e.native ? '<label>Name in its own script (optional)</label><input id="nat">' : ''}
+      ${!e.respelling ? '<label>How to say it, e.g. pree-YUN-ka (optional)</label><input id="rsp">' : ''}
+    </div>
+    <button id="send" disabled>Send recording · earn ${money(20)}</button>`;
+  recorder($('#rec'), (b) => { blob = b; $('#send').disabled = false; });
+  $('#send').onclick = guard(async () => {
+    $('#send').disabled = true;
+    await call('POST', `/names/${id}/record`, { audioBase64: await blobToBase64(blob), mime: blob.type || 'audio/webm', lang: $('#lg')?.value ?? e.lang, native: $('#nat')?.value || undefined, respelling: $('#rsp')?.value || undefined });
+    toast('Sent for a second check. You get paid once it passes.');
+    location.hash = '#/';
+  });
+}
+
+async function verifyView(id) {
+  const e = await call('GET', `/names/${id}`);
+  view.innerHTML = `${backBtn}
+    <h1>Is this said right?</h1>
+    <div class="card center">
+      <div class="big">${esc(e.native ?? e.name)}</div>
+      <div class="muted">${esc(e.name)}${e.respelling ? ` · ${esc(e.respelling)}` : ''}</div>
+      <audio controls src="${e.pendingAudioUrl}"></audio>
+    </div>
+    <p class="muted">Would the person be happy hearing their name said like this?</p>
+    <div class="row"><button class="bad" id="no">No, re-record</button><button class="ok" id="yes">Yes, correct</button></div>`;
+  const act = (approve) => guard(async () => {
+    const r = await call('POST', `/names/${id}/verify`, { approve });
+    toast(approve ? `Approved · ${r.deliveredTo ?? 0} customer(s) get it now · +${money(3)}` : 'Sent back for re-recording · +' + money(3));
+    location.hash = '#/';
+  });
+  $('#yes').onclick = act(true); $('#no').onclick = act(false);
+}
+
+async function taskView(id) {
+  const t = await call('GET', `/tasks/${id}`);
+  let rating = 0, blob = null;
+  view.innerHTML = `${backBtn}
+    <h1>${esc({ translate: 'Translate', rate_translation: 'Rate this translation', transcribe: 'Write what you hear', record_phrase: 'Say this line' }[t.type] ?? t.type)}</h1>
+    <p class="sub">${esc(t.localeName)} · pays ${money(t.workerPay)}</p>
+    <div class="card">
+      <div style="font-size:18px">${esc(t.prompt)}</div>
+      ${t.sourceText ? `<div class="muted" style="margin-top:8px">Translation to check:</div><div style="font-size:18px">${esc(t.sourceText)}</div>` : ''}
+      ${t.audioUrl ? `<audio controls src="${esc(t.audioUrl)}"></audio>` : ''}
+    </div>
+    <div class="card" id="ans">
+      ${t.response === 'text' ? `<textarea id="txt" placeholder="Type in ${esc(t.localeName)}…" lang="${t.locale}"></textarea>` : ''}
+      ${t.response === 'rating' ? `<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}">★</span>`).join('')}</div><label>Note (optional)</label><input id="txt">` : ''}
+      ${t.response === 'audio' ? '<div id="rec"></div>' : ''}
+    </div>
+    <button id="send">Submit · earn ${money(t.workerPay)}</button>`;
+  if (t.response === 'rating') view.querySelectorAll('.stars span').forEach((s) => s.onclick = () => { rating = +s.dataset.n; view.querySelectorAll('.stars span').forEach((x) => x.classList.toggle('on', +x.dataset.n <= rating)); });
+  if (t.response === 'audio') recorder($('#rec'), (b) => { blob = b; });
+  $('#send').onclick = guard(async () => {
+    const body = { text: $('#txt')?.value };
+    if (t.response === 'rating') body.rating = rating;
+    if (t.response === 'audio') { if (!blob) throw new Error('Record first'); body.audioBase64 = await blobToBase64(blob); body.mime = blob.type || 'audio/webm'; }
+    $('#send').disabled = true;
+    try { await call('POST', `/tasks/${id}/complete`, body); } finally { $('#send').disabled = false; }
+    toast(`Done · +${money(t.workerPay)}`);
+    location.hash = '#/';
+  });
+}
+
+const KIND = { screen_check: 'Screen check', record_name: 'Name recording', verify_name: 'Name check', task: 'Task' };
+async function earningsView() {
+  const s = await refreshEarn();
+  view.innerHTML = `
+    <h1>${money(s.earnedCents)}</h1>
+    <p class="sub">${s.tasksDone} tasks · ${money(s.earnedTodayCents)} today</p>
+    <div class="card ledger"><b>Recent</b>${s.recent.length ? s.recent.map((e) => `<div><span>${KIND[e.kind] ?? e.kind}<br><span class="muted">${new Date(e.ts).toLocaleString()}</span></span><b>+${money(e.cents)}</b></div>`).join('') : '<p class="muted">Nothing yet. Do a task!</p>'}</div>
+    <p class="muted">${esc(s.payout)}</p>`;
+}
+
+async function meView() {
+  const s = await refreshEarn();
+  view.innerHTML = `
+    <h1>${esc(s.worker.name)}</h1>
+    <p class="sub">${s.worker.languages.map((l) => LANGS[l]).join(' · ')}</p>
+    <div class="card"><div class="muted">Your worker ID</div><code>${esc(s.worker.id)}</code><p class="muted">Open this page on another phone with <code>?as=${esc(s.worker.id)}</code> to keep going there.</p></div>
+    <button class="ghost" id="out">Sign out on this phone</button>`;
+  $('#out').onclick = () => { localStorage.removeItem('vaani_worker'); me = null; location.hash = '#/'; route(); };
+}
+
+// ---------- router ----------
+let poll;
+async function route() {
+  clearInterval(poll);
+  if (!me) return joinView();
+  $('#earn').hidden = false; $('#tabs').hidden = false;
+  const [, page, id] = (location.hash || '#/').split('/');
+  const tab = page === 'earnings' ? 'earnings' : page === 'me' ? 'me' : 'feed';
+  document.querySelectorAll('nav.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
+  try {
+    if (page === 'screen') await screenView(id);
+    else if (page === 'record') await recordView(id);
+    else if (page === 'verify') await verifyView(id);
+    else if (page === 'task') await taskView(id);
+    else if (page === 'earnings') await earningsView();
+    else if (page === 'me') await meView();
+    else { await feedView(); poll = setInterval(() => document.visibilityState === 'visible' && feedView().catch(() => {}), 5000); }
+    window.scrollTo(0, 0);
+  } catch (e) {
+    view.innerHTML = `${backBtn}<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

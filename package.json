@@ -10,7 +10,8 @@
     "setup:stripe": "node scripts/setup-stripe.js",
     "demo": "node scripts/demo.js",
     "test": "node --test test/*.test.js",
-    "mcp": "node src/mcp.js"
+    "mcp": "node src/mcp.js",
+    "vaani": "node --env-file-if-exists=.env src/vaani/server.js"
   },
   "engines": {
     "node": ">=20"

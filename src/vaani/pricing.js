@@ -1,0 +1,71 @@
+// Vaani price card. Amounts in cents (decimals allowed for sub-cent unit prices).
+
+// Localisation checks: VOLUME tiers. The tier reached by the month's total sets the price of
+// every screen that month (Stripe tiers_mode: 'volume'), so a bigger launch is cheaper per screen.
+export const SCREEN_TIERS = [
+  { upTo: 1000, unitCents: 8 },
+  { upTo: 5000, unitCents: 6 },
+  { upTo: null, unitCents: 4 },
+];
+
+// Name pronunciation: per name delivered.
+export const NAME_LIBRARY_CENTS = 5; // already in the native-speaker library
+export const NAME_CUSTOM_CENTS = 40; // recorded on request by a native speaker
+
+export const DEFAULT_NAMES_THRESHOLD_CENTS = 2000; // charge the card once $20 of names add up
+
+export const METERS = {
+  screens: { eventName: 'vaani_screens_checked', label: 'Translated screens checked' },
+  names: { eventName: 'vaani_names_delivered', label: 'Name pronunciations (library)' },
+  customNames: { eventName: 'vaani_custom_names', label: 'Name pronunciations (custom recording)' },
+  tasks: { eventName: 'vaani_task_cents', label: 'Language tasks (value in cents)' },
+};
+
+export function screenTierFor(count) {
+  const i = SCREEN_TIERS.findIndex((t) => t.upTo === null || count <= t.upTo);
+  return { index: i, ...SCREEN_TIERS[i] };
+}
+
+// Volume pricing: all units at the tier the total falls in.
+export function screensAmountCents(count) {
+  if (count <= 0) return 0;
+  return count * screenTierFor(count).unitCents;
+}
+
+export function namesAmountCents(library, custom) {
+  return library * NAME_LIBRARY_CENTS + custom * NAME_CUSTOM_CENTS;
+}
+
+export function monthEstimate({ screens = 0, names = 0, customNames = 0, tasks = 0 }) {
+  const tier = screenTierFor(Math.max(screens, 1));
+  const nextTier = SCREEN_TIERS[tier.index + 1];
+  return {
+    screens: {
+      count: screens,
+      unitCents: tier.unitCents,
+      amountCents: screensAmountCents(screens),
+      tierIndex: tier.index,
+      toNextTier: nextTier && tier.upTo != null ? tier.upTo + 1 - screens : null,
+      nextUnitCents: nextTier?.unitCents ?? null,
+    },
+    names: { count: names, amountCents: names * NAME_LIBRARY_CENTS },
+    customNames: { count: customNames, amountCents: customNames * NAME_CUSTOM_CENTS },
+    tasks: { amountCents: tasks },
+    totalCents: screensAmountCents(screens) + namesAmountCents(names, customNames) + tasks,
+  };
+}
+
+export const fmtCents = (c) => `$${(c / 100).toFixed(2)}`;
+
+// Open task API: any buyer can post these, any native speaker can do them on a phone.
+// Billed per completed task through one money-valued meter (value = cents), so new task types
+// can be added without new Stripe prices, the way a Metronome rate card works.
+export const TASK_TYPES = {
+  translate: { label: 'Translate a short text', cents: 3, response: 'text', workerCents: 2 },
+  rate_translation: { label: 'Rate a translation (1–5)', cents: 2, response: 'rating', workerCents: 1 },
+  transcribe: { label: 'Transcribe a short audio clip', cents: 6, response: 'text', workerCents: 4 },
+  record_phrase: { label: 'Record a phrase (voice training data)', cents: 4, response: 'audio', workerCents: 3 },
+};
+
+// What a worker earns for the built-in products (paid by the vendor, shown in their ledger).
+export const WORKER_PAY_CENTS = { screen_check: 5, record_name: 20, verify_name: 3 };
