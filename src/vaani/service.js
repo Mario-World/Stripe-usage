@@ -748,6 +748,8 @@ export class Vaani {
         const kind = subId === a.namesSubscriptionId ? 'names' : 'screens';
         this.s.invoices.push({ id: newId('vinv'), accountId: a.id, stripeInvoiceId: o.id, kind, reason: o.billing_reason, amountCents: paid ? o.amount_paid : o.amount_due, status: paid ? 'paid' : 'failed', lines: (o.lines?.data ?? o.lines ?? []).map((l) => ({ description: l.description, amountCents: l.amountCents ?? l.amount })), ts: now() });
         if (paid && kind === 'names') a.namesSinceChargeCents = 0;
+        // A month-end invoice on the screens plan closes the period (with real Stripe there's no closeMonth call).
+        if (paid && kind === 'screens' && o.billing_reason === 'subscription_cycle' && this.billing.mode === 'stripe') a.periodStart = now();
         if (!paid) a.status = 'past_due'; // Rule: if we can't collect, new work pauses.
         else if (a.status === 'past_due') a.status = 'active';
         this.audit('stripe', `invoice.${paid ? 'paid' : 'failed'}`, { account: a.id, amount: o.amount_due, kind });
