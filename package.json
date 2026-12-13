@@ -11,7 +11,8 @@
     "demo": "node scripts/demo.js",
     "test": "node --test test/*.test.js",
     "mcp": "node src/mcp.js",
-    "vaani": "node --env-file-if-exists=.env src/vaani/server.js"
+    "vaani": "node --env-file-if-exists=.env src/vaani/server.js",
+    "vaani:scrape": "node scripts/vaani-scrape-sources.js"
   },
   "engines": {
     "node": ">=20"

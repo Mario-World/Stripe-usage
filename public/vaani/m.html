@@ -63,6 +63,14 @@
   .empty { text-align:center; color:var(--muted); padding:40px 10px; }
   .back { background:none; color:var(--ink); padding:4px 0; width:auto; font-weight:500; }
   audio { width:100%; margin:8px 0; }
+  .opt { display:block; width:100%; text-align:left; background:#fff; color:var(--ink); border:1px solid var(--line); margin:6px 0; font-weight:500; }
+  .opt.on { border-color:var(--ink); box-shadow:0 0 0 2px var(--ink) inset; }
+  .ans { border:1px solid var(--line); border-radius:10px; padding:10px; margin:8px 0; font-size:15px; white-space:pre-wrap; }
+  .ans b { display:block; font-size:12px; color:var(--muted); }
+  .pic { width:100%; border-radius:10px; border:1px solid var(--line); display:block; margin:6px 0; }
+  .opp .meta { font-size:13px; color:var(--muted); margin-top:4px; }
+  .fit { float:right; }
+  .fit.yes { background:#e3f4e8; color:var(--ok); } .fit.no { background:#fde8ea; color:var(--bad); }
   .ledger div { display:flex; justify-content:space-between; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
 </style>
 </head>
@@ -74,6 +82,7 @@
 <main id="view"></main>
 <nav class="tabs" id="tabs" hidden>
   <a href="#/" data-tab="feed">Tasks</a>
+  <a href="#/elsewhere" data-tab="elsewhere">Elsewhere</a>
   <a href="#/earnings" data-tab="earnings">Earnings</a>
   <a href="#/me" data-tab="me">Me</a>
 </nav>
@@ -81,7 +90,8 @@
 <script>
 const LANGS = { hi: 'हिन्दी Hindi', ta: 'தமிழ் Tamil', bn: 'বাংলা Bengali' };
 const ICONS = { screen_check: '📱', record_name: '🎙️', verify_name: '✅', task: '✍️' };
-const TASK_ICONS = { translate: '🌐', rate_translation: '⭐', transcribe: '📝', record_phrase: '🎙️' };
+const TASK_ICONS = { translate: '🌐', rate_translation: '⭐', transcribe: '📝', record_phrase: '🎙️', label_image: '🏷️', classify_text: '🗂️', compare_responses: '⚖️', write_prompt: '💬', everyday_photo: '📷' };
+const TASK_TITLES = { translate: 'Translate', rate_translation: 'Rate this translation', transcribe: 'Write what you hear', record_phrase: 'Say this line', label_image: 'Pick the right label', classify_text: 'Sort this message', compare_responses: 'Which answer is better?', write_prompt: 'Say it your way', everyday_photo: 'Take a photo' };
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 const money = (c) => '$' + (c / 100).toFixed(2);
@@ -223,6 +233,18 @@ function blobToBase64(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
 }
 
+// Phone photos are big: scale to 1280px JPEG before upload so it works on a weak connection.
+async function shrinkPhoto(file) {
+  try {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.8));
+  } catch { return file; }
+}
+
 // A mic button that records with MediaRecorder; falls back to the phone's own recorder via a file input.
 function recorder(el, onReady) {
   let rec, chunks = [];
@@ -295,12 +317,14 @@ async function verifyView(id) {
 
 async function taskView(id) {
   const t = await call('GET', `/tasks/${id}`);
-  let rating = 0, blob = null;
+  let rating = 0, blob = null, choice = null, photo = null;
   view.innerHTML = `${backBtn}
-    <h1>${esc({ translate: 'Translate', rate_translation: 'Rate this translation', transcribe: 'Write what you hear', record_phrase: 'Say this line' }[t.type] ?? t.type)}</h1>
+    <h1>${esc(TASK_TITLES[t.type] ?? t.type)}</h1>
     <p class="sub">${esc(t.localeName)} · pays ${money(t.workerPay)}</p>
     <div class="card">
-      <div style="font-size:18px">${esc(t.prompt)}</div>
+      ${t.imageUrl ? `<img class="pic" src="${esc(t.imageUrl)}" alt="">` : ''}
+      <div style="font-size:18px;white-space:pre-wrap">${esc(t.prompt)}</div>
+      ${t.responseA ? `<div class="ans"><b>Answer A</b>${esc(t.responseA)}</div><div class="ans"><b>Answer B</b>${esc(t.responseB)}</div>` : ''}
       ${t.sourceText ? `<div class="muted" style="margin-top:8px">Translation to check:</div><div style="font-size:18px">${esc(t.sourceText)}</div>` : ''}
       ${t.audioUrl ? `<audio controls src="${esc(t.audioUrl)}"></audio>` : ''}
     </div>
@@ -308,13 +332,19 @@ async function taskView(id) {
       ${t.response === 'text' ? `<textarea id="txt" placeholder="Type in ${esc(t.localeName)}…" lang="${t.locale}"></textarea>` : ''}
       ${t.response === 'rating' ? `<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}">★</span>`).join('')}</div><label>Note (optional)</label><input id="txt">` : ''}
       ${t.response === 'audio' ? '<div id="rec"></div>' : ''}
+      ${t.response === 'choice' ? t.options.map((o) => `<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join('') + '<label>Why? (optional)</label><input id="txt">' : ''}
+      ${t.response === 'photo' ? '<label>Use your camera</label><input type="file" accept="image/*" capture="environment" id="photo"><img class="pic" id="prev" hidden alt=""><label>Note (optional)</label><input id="txt">' : ''}
     </div>
     <button id="send">Submit · earn ${money(t.workerPay)}</button>`;
   if (t.response === 'rating') view.querySelectorAll('.stars span').forEach((s) => s.onclick = () => { rating = +s.dataset.n; view.querySelectorAll('.stars span').forEach((x) => x.classList.toggle('on', +x.dataset.n <= rating)); });
   if (t.response === 'audio') recorder($('#rec'), (b) => { blob = b; });
+  if (t.response === 'choice') view.querySelectorAll('.opt').forEach((b) => b.onclick = () => { choice = b.dataset.o; view.querySelectorAll('.opt').forEach((x) => x.classList.toggle('on', x === b)); });
+  if (t.response === 'photo') $('#photo').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; photo = await shrinkPhoto(f); $('#prev').src = URL.createObjectURL(photo); $('#prev').hidden = false; };
   $('#send').onclick = guard(async () => {
     const body = { text: $('#txt')?.value };
     if (t.response === 'rating') body.rating = rating;
+    if (t.response === 'choice') { if (!choice) throw new Error('Pick an answer'); body.choice = choice; }
+    if (t.response === 'photo') { if (!photo) throw new Error('Take a photo first'); body.photoBase64 = await blobToBase64(photo); body.photoMime = photo.type; }
     if (t.response === 'audio') { if (!blob) throw new Error('Record first'); body.audioBase64 = await blobToBase64(blob); body.mime = blob.type || 'audio/webm'; }
     $('#send').disabled = true;
     try { await call('POST', `/tasks/${id}/complete`, body); } finally { $('#send').disabled = false; }
@@ -323,7 +353,22 @@ async function taskView(id) {
   });
 }
 
-const KIND = { screen_check: 'Screen check', record_name: 'Name recording', verify_name: 'Name check', task: 'Task' };
+const FIT = { yes: 'Phone OK', partly: 'Phone for some steps', no: 'Needs a computer', unknown: 'Not sure' };
+async function elsewhereView() {
+  const list = await call('GET', '/elsewhere');
+  view.innerHTML = `
+    <h1>Elsewhere</h1>
+    <p class="sub">Other AI-training platforms. They screen and pay their own people; Vaani just lists them. Vaani's own tasks need no interview and pay per task.</p>
+    ${list.map((o) => `<div class="card opp">
+      <span class="tag fit ${o.mobile}">${FIT[o.mobile]}</span>
+      <b>${esc(o.platformName)}</b>${o.matchesLanguage ? ' <span class="tag hot">your language</span>' : ''}
+      <div>${esc(o.title)}</div>
+      <div class="meta">${o.screening ? `Joining: ${esc(o.screening)}<br>` : ''}${o.payCycle ? `Paid: ${esc(o.payCycle)}${o.paidVia && !/^not /i.test(o.paidVia) ? ` via ${esc(o.paidVia)}` : ''}<br>` : ''}${o.note ? esc(o.note) + '<br>' : ''}<i>${esc(o.sourceNote ?? '')}</i></div>
+      ${o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">Open listing ↗</a>` : ''}
+    </div>`).join('') || '<div class="empty">No listings yet.</div>'}`;
+}
+
+const KIND = { screen_check: 'Screen check', record_name: 'Name recording', verify_name: 'Name check', task: 'Task', ...TASK_TITLES };
 async function earningsView() {
   const s = await refreshEarn();
   view.innerHTML = `
@@ -350,7 +395,7 @@ async function route() {
   if (!me) return joinView();
   $('#earn').hidden = false; $('#tabs').hidden = false;
   const [, page, id] = (location.hash || '#/').split('/');
-  const tab = page === 'earnings' ? 'earnings' : page === 'me' ? 'me' : 'feed';
+  const tab = ['earnings', 'me', 'elsewhere'].includes(page) ? page : 'feed';
   document.querySelectorAll('nav.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
   try {
     if (page === 'screen') await screenView(id);
@@ -358,6 +403,7 @@ async function route() {
     else if (page === 'verify') await verifyView(id);
     else if (page === 'task') await taskView(id);
     else if (page === 'earnings') await earningsView();
+    else if (page === 'elsewhere') await elsewhereView();
     else if (page === 'me') await meView();
     else { await feedView(); poll = setInterval(() => document.visibilityState === 'visible' && feedView().catch(() => {}), 5000); }
     window.scrollTo(0, 0);

@@ -64,7 +64,7 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
   );
   const sendAudio = (p, res) => (p && fs.existsSync(p.file) ? res.type(p.mime ?? 'audio/webm').sendFile(p.file) : res.status(404).end());
   app.get('/audio/pending/:id', (req, res) => sendAudio(vaani.pendingAudioPath(req.params.id), res));
-  app.get('/audio/task/:id', (req, res) => sendAudio(vaani.taskAudioPath(req.params.id), res));
+  app.get(['/audio/task/:id', '/media/task/:id'], (req, res) => sendAudio(vaani.taskMediaPath(req.params.id), res));
   app.get('/audio/:id', (req, res) => sendAudio(vaani.audioPath(req.params.id), res));
 
   // ---------- buyer API (Authorization: Bearer vk_live_...) ----------
@@ -109,6 +109,7 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
   });
   m.get('/me', (req, res) => res.json(vaani.workerSummary(req.worker.id)));
   m.get('/feed', (req, res) => res.json(vaani.workerFeed(req.worker.id)));
+  m.get('/elsewhere', (req, res) => res.json(vaani.elsewhereFor(req.worker.id)));
   m.get('/screens/:id', (req, res) => {
     const x = store.state.screens.find((s) => s.id === req.params.id);
     if (!x) return res.status(404).json({ error: { code: 'not_found', message: 'Screen not found' } });
@@ -137,6 +138,8 @@ export function createVaaniServer(config = loadVaaniConfig(), { log = console.lo
   ops.get('/accounts', (req, res) => res.json(store.state.accounts.map((a) => vaani.publicAccount(a))));
   ops.post('/accounts/:id/close-month', wrap(async (req, res) => res.json(await vaani.closeMonth(vaani.account(req.params.id)))));
   ops.get('/workers', (req, res) => res.json(store.state.reviewers.map((w) => vaani.workerSummary(w.id))));
+  ops.post('/sources/import', wrap(async (req, res) => res.json(vaani.importListings(req.body.listings ?? req.body))));
+  ops.get('/sources', (req, res) => res.json(store.state.opportunities ?? []));
   ops.get('/samples', (req, res) => res.json({ screens: SAMPLE_SCREENS, tasks: SAMPLE_TASKS }));
   ops.get('/ledger', (req, res) => res.json({ chain: vaani.verifyLedger(), events: store.state.ledger.slice(-50).reverse() }));
   ops.get('/meta', (req, res) => res.json({ mode: billing.mode, metronome: Boolean(config.metronome), issueTypes: ISSUE_TYPES, locales: LOCALES }));

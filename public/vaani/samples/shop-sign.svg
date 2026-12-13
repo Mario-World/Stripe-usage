@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" font-family="Noto Sans Devanagari, sans-serif">
+  <rect width="400" height="260" fill="#cfe3f3"/>
+  <rect x="30" y="70" width="340" height="190" fill="#f1e3c8"/>
+  <rect x="30" y="40" width="340" height="70" rx="6" fill="#1b7f4c"/>
+  <text x="200" y="88" text-anchor="middle" font-size="34" fill="#fff" font-weight="700">शर्मा मेडिकल स्टोर</text>
+  <rect x="70" y="130" width="110" height="130" fill="#7a5230"/>
+  <rect x="220" y="130" width="120" height="80" fill="#9fd3f0" stroke="#555" stroke-width="4"/>
+  <g transform="translate(280,170)"><rect x="-22" y="-7" width="44" height="14" fill="#d62828"/><rect x="-7" y="-22" width="14" height="44" fill="#d62828"/></g>
+</svg>

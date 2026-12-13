@@ -168,3 +168,38 @@ test('a failed charge pauses new work', async () => {
   assert.equal(blocked.status, 402);
   assert.equal(blocked.body.error.code, 'past_due');
 });
+
+test('AI-training micro-tasks: label a picture, compare answers, take a photo; each metered at its price', async () => {
+  const r = (await ops('POST', '/accounts', { name: 'Datalabs', monthlyCapUsd: 50 })).body;
+  await fetch(`${base}/mock/paylink/complete`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `client_reference_id=${r.account.id}&card=4242424242424242`, redirect: 'manual' });
+  await tick();
+  const call = (m, p, b) => req(m, '/v1' + p, b, { authorization: `Bearer ${r.apiKey}` });
+  // Bad input is refused before anything is charged.
+  assert.equal((await call('POST', '/tasks', { type: 'label_image', locale: 'hi', items: [{ prompt: 'x', image_url: 'https://x.example/a.jpg', options: ['only one'] }] })).status, 400);
+  assert.equal((await call('POST', '/tasks', { type: 'label_image', locale: 'hi', items: [{ prompt: 'x', image_url: 'javascript:alert(1)', options: ['a', 'b'] }] })).status, 400);
+  const [label] = (await call('POST', '/tasks', { type: 'label_image', locale: 'hi', items: [{ prompt: 'What shop?', image_url: '/samples/shop-sign.svg', options: ['Pharmacy', 'Bank'] }] })).body.created;
+  const [cmp] = (await call('POST', '/tasks', { type: 'compare_responses', locale: 'hi', items: [{ prompt: 'q', response_a: 'a', response_b: 'b' }] })).body.created;
+  const [pic] = (await call('POST', '/tasks', { type: 'everyday_photo', locale: 'ta', items: [{ prompt: 'Photo of a menu' }] })).body.created;
+  assert.equal((await worker('rev_meera', 'POST', `/tasks/${label.id}/complete`, { choice: 'Grocery' })).status, 400);
+  await worker('rev_meera', 'POST', `/tasks/${label.id}/complete`, { choice: 'Pharmacy' });
+  await worker('rev_meera', 'POST', `/tasks/${cmp.id}/complete`, { choice: 'A', text: 'B is not in Hindi' });
+  await worker('rev_karthik', 'POST', `/tasks/${pic.id}/complete`, { photoBase64: AUDIO, photoMime: 'image/jpeg' });
+  const done = (await call('GET', `/tasks/${pic.id}`)).body;
+  assert.equal((await fetch(base + done.result.photo_url)).status, 200);
+  assert.equal((await call('GET', `/tasks/${cmp.id}`)).body.result.choice, 'A');
+  assert.equal((await call('GET', '/billing')).body.period.usage.tasks, 2 + 6 + 8);
+});
+
+test('Elsewhere: seeded outside platforms, imports de-duplicate, phone-friendly roles rank first', async () => {
+  const { mobileFit } = await import('../src/vaani/sources.js');
+  assert.equal(mobileFit('Hindi speech data annotator'), 'yes');
+  assert.equal(mobileFit('Senior Python engineer'), 'no');
+  const seeded = (await worker('rev_ananya', 'GET', '/elsewhere')).body;
+  assert.ok(seeded.some((o) => o.platformName === 'Mercor' && o.paidVia === 'Stripe' && o.source === 'reported'));
+  const listings = [{ platform: 'micro1', title: 'Bengali audio transcription reviewer', url: 'https://www.micro1.ai/jobs/x' }];
+  assert.equal((await ops('POST', '/sources/import', { listings })).body.added, 1);
+  assert.equal((await ops('POST', '/sources/import', { listings })).body.updated, 1);
+  const list = (await worker('rev_ananya', 'GET', '/elsewhere')).body;
+  assert.equal(list[0].title, 'Bengali audio transcription reviewer');
+  assert.equal(list[0].matchesLanguage, true);
+});

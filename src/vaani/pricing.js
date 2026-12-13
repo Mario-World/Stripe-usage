@@ -65,6 +65,12 @@ export const TASK_TYPES = {
   rate_translation: { label: 'Rate a translation (1–5)', cents: 2, response: 'rating', workerCents: 1 },
   transcribe: { label: 'Transcribe a short audio clip', cents: 6, response: 'text', workerCents: 4 },
   record_phrase: { label: 'Record a phrase (voice training data)', cents: 4, response: 'audio', workerCents: 3 },
+  // AI training micro-tasks: the work annotation platforms buy, sized to a phone and a few seconds.
+  label_image: { label: 'Pick the right label for a picture', cents: 2, response: 'choice', workerCents: 1 },
+  classify_text: { label: 'Sort a message (intent, sentiment, topic)', cents: 2, response: 'choice', workerCents: 1 },
+  compare_responses: { label: 'Which AI answer is better?', cents: 6, response: 'choice', workerCents: 4 },
+  write_prompt: { label: 'Write how you would ask an assistant', cents: 5, response: 'text', workerCents: 3 },
+  everyday_photo: { label: 'Take a photo of an everyday thing', cents: 8, response: 'photo', workerCents: 5 },
 };
 
 // What a worker earns for the built-in products (paid by the vendor, shown in their ledger).

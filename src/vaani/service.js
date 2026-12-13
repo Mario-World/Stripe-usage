@@ -5,6 +5,7 @@ import path from 'node:path';
 import { newId } from '../store.js';
 import { runChecks, LOCALES, ISSUE_TYPES } from './checks.js';
 import { normalizeName, nameParts, SEED_LIBRARY } from './names.js';
+import { SEED_OPPORTUNITIES, normalizeListing } from './sources.js';
 import { monthEstimate, screensAmountCents, DEFAULT_NAMES_THRESHOLD_CENTS, NAME_LIBRARY_CENTS, NAME_CUSTOM_CENTS, TASK_TYPES, WORKER_PAY_CENTS, fmtCents } from './pricing.js';
 
 export class HttpError extends Error {
@@ -56,6 +57,8 @@ export class Vaani {
   }
 
   seed() {
+    this.s.opportunities ??= [];
+    if (!this.s.opportunities.length) this.importListings(SEED_OPPORTUNITIES);
     if (!this.s.library.length) {
       for (const e of SEED_LIBRARY) {
         this.s.library.push({ id: newId('nm'), key: normalizeName(e.display), ...e, audioFile: null, recordedBy: null, verifiedBy: null, status: 'needs_recording', createdAt: now() });
@@ -504,6 +507,32 @@ export class Vaani {
     return e?.audioFile ? { file: path.join(this.audioDir, e.audioFile), mime: e.audioMime } : null;
   }
 
+  // ---------------- outside platforms ("Elsewhere") ----------------
+  importListings(list) {
+    if (!Array.isArray(list) || !list.length) throw new HttpError(400, 'bad_listings', 'Send an array of listings.');
+    let added = 0, updated = 0;
+    for (const raw of list) {
+      let x;
+      try { x = normalizeListing(raw); } catch (e) { throw new HttpError(400, 'bad_listing', e.message); }
+      const key = `${x.platform}|${x.url ?? x.title}`;
+      const prev = this.s.opportunities.find((o) => o.key === key);
+      if (prev) { Object.assign(prev, x, { updatedAt: now() }); updated++; }
+      else { this.s.opportunities.push({ id: newId('opp'), key, ...x, addedAt: now() }); added++; }
+    }
+    this.store.save();
+    this.notify('sources', { added, updated });
+    return { added, updated, total: this.s.opportunities.length };
+  }
+
+  // Phone-friendly first, then ones matching the worker's languages.
+  elsewhereFor(workerId) {
+    const w = this.reviewer(workerId);
+    const rank = { yes: 0, partly: 1, unknown: 2, no: 3 };
+    return this.s.opportunities
+      .map((o) => ({ ...o, matchesLanguage: o.languages?.some((l) => w.languages.includes(l)) ?? false }))
+      .sort((a, b) => rank[a.mobile] - rank[b.mobile] || Number(b.matchesLanguage) - Number(a.matchesLanguage));
+  }
+
   // ---------------- open task API ----------------
   postTasks(a, { type, locale, items, callback_url }) {
     this.requireActive(a);
@@ -520,7 +549,26 @@ export class Vaani {
     const created = items.map((it) => {
       const prompt = String(it.prompt ?? it.text ?? '').slice(0, 2000);
       if (!prompt && !it.audio_url) throw new HttpError(400, 'bad_item', 'Each item needs a prompt (or audio_url for transcription).');
-      const t = { id: newId('tsk'), accountId: a.id, type, locale, prompt, sourceText: it.source_text ?? null, audioUrl: it.audio_url ?? null, externalId: it.external_id ?? null, callbackUrl: callback_url ?? null, priceCents: tt.cents, status: 'open', result: null, createdAt: now() };
+      const url = (u, f) => {
+        if (u == null) return null;
+        if (!/^(https?:\/\/|\/samples\/)/.test(String(u))) throw new HttpError(400, 'bad_item', `${f} must be an http(s) URL.`);
+        return String(u);
+      };
+      let options = null;
+      if (type === 'compare_responses') {
+        if (!it.response_a || !it.response_b) throw new HttpError(400, 'bad_item', 'compare_responses needs response_a and response_b.');
+        options = ['A', 'B', 'Both equally good', 'Both bad'];
+      } else if (tt.response === 'choice') {
+        options = Array.isArray(it.options) ? it.options.map((o) => String(o).slice(0, 80)).filter(Boolean) : [];
+        if (options.length < 2 || options.length > 8) throw new HttpError(400, 'bad_item', `${type} needs 2 to 8 options.`);
+      }
+      if (type === 'label_image' && !it.image_url) throw new HttpError(400, 'bad_item', 'label_image needs an image_url.');
+      const t = {
+        id: newId('tsk'), accountId: a.id, type, locale, prompt,
+        sourceText: it.source_text ?? null, audioUrl: url(it.audio_url, 'audio_url'), imageUrl: url(it.image_url, 'image_url'),
+        options, responseA: it.response_a ? String(it.response_a).slice(0, 4000) : null, responseB: it.response_b ? String(it.response_b).slice(0, 4000) : null,
+        externalId: it.external_id ?? null, callbackUrl: callback_url ?? null, priceCents: tt.cents, status: 'open', result: null, createdAt: now(),
+      };
       this.s.tasks.push(t);
       return t;
     });
@@ -534,7 +582,7 @@ export class Vaani {
     return { ...rest, price: fmtCents(t.priceCents), localeName: LOCALES[t.locale].name };
   }
 
-  async completeTask(taskId, workerId, { text, rating, audioBase64, mime = 'audio/webm' }) {
+  async completeTask(taskId, workerId, { text, rating, choice, audioBase64, mime = 'audio/webm', photoBase64, photoMime = 'image/jpeg' }) {
     const t = this.s.tasks.find((x) => x.id === taskId);
     if (!t) throw new HttpError(404, 'not_found', 'Task not found');
     if (t.status !== 'open') throw new HttpError(409, 'taken', 'Someone already finished this task.');
@@ -549,14 +597,26 @@ export class Vaani {
       const r = Number(rating);
       if (!(r >= 1 && r <= 5)) throw new HttpError(400, 'bad_rating', 'Rating must be 1 to 5.');
       result = { rating: r, note: text ? String(text).slice(0, 500) : null };
+    } else if (tt.response === 'choice') {
+      if (!t.options.includes(choice)) throw new HttpError(400, 'bad_choice', 'Pick one of the options.');
+      result = { choice, note: text ? String(text).slice(0, 500) : null };
+    } else if (tt.response === 'photo') {
+      const buf = Buffer.from(String(photoBase64 ?? ''), 'base64');
+      if (buf.length < 200 || buf.length > 5_000_000) throw new HttpError(400, 'bad_photo', 'Photo is empty or too large.');
+      const ext = photoMime.includes('png') ? 'png' : photoMime.includes('webp') ? 'webp' : 'jpg';
+      fs.mkdirSync(this.audioDir, { recursive: true });
+      t.mediaFile = `${t.id}.${ext}`;
+      t.mediaMime = photoMime;
+      fs.writeFileSync(path.join(this.audioDir, t.mediaFile), buf);
+      result = { photo_url: `/media/task/${t.id}`, note: text ? String(text).slice(0, 500) : null };
     } else {
       const buf = Buffer.from(String(audioBase64 ?? ''), 'base64');
       if (buf.length < 200 || buf.length > 3_000_000) throw new HttpError(400, 'bad_audio', 'Recording is empty or too large.');
       fs.mkdirSync(this.audioDir, { recursive: true });
       const file = `${t.id}.${mime.includes('ogg') ? 'ogg' : mime.includes('mp4') ? 'm4a' : 'webm'}`;
       fs.writeFileSync(path.join(this.audioDir, file), buf);
-      t.audioFile = file;
-      t.audioMime = mime;
+      t.mediaFile = file;
+      t.mediaMime = mime;
       result = { audio_url: `/audio/task/${t.id}` };
     }
     t.status = 'done';
@@ -575,9 +635,9 @@ export class Vaani {
     return this.taskView(t);
   }
 
-  taskAudioPath(taskId) {
-    const t = this.s.tasks.find((x) => x.id === taskId && x.audioFile);
-    return t ? { file: path.join(this.audioDir, t.audioFile), mime: t.audioMime } : null;
+  taskMediaPath(taskId) {
+    const t = this.s.tasks.find((x) => x.id === taskId && x.mediaFile);
+    return t ? { file: path.join(this.audioDir, t.mediaFile), mime: t.mediaMime } : null;
   }
 
   // ---------------- billing views & webhooks ----------------

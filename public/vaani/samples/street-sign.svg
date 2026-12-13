@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" font-family="Noto Sans Tamil, sans-serif">
+  <rect width="400" height="260" fill="#e9eef2"/>
+  <rect x="190" y="120" width="16" height="140" fill="#666"/>
+  <rect x="60" y="40" width="280" height="100" rx="10" fill="#1f5fa8" stroke="#fff" stroke-width="5"/>
+  <text x="200" y="85" text-anchor="middle" font-size="30" fill="#fff" font-weight="700">பேருந்து நிலையம்</text>
+  <text x="200" y="122" text-anchor="middle" font-size="20" fill="#fff">Bus Stand →</text>
+</svg>

@@ -38,4 +38,11 @@ export const SAMPLE_TASKS = [
   { type: 'translate', locale: 'hi', items: [{ prompt: 'Translate for a delivery app: "Your rider is 5 minutes away"', external_id: 'str_rider_eta' }, { prompt: 'Translate: "Tap to rate your order"', external_id: 'str_rate' }] },
   { type: 'rate_translation', locale: 'ta', items: [{ prompt: 'English: "Free shipping on orders over ₹499"\nTamil: "₹499க்கு மேல் ஆர்டர்களுக்கு இலவச ஷிப்பிங்"\nHow natural is this (1–5)?' }] },
   { type: 'record_phrase', locale: 'bn', items: [{ prompt: 'Read aloud naturally: "আমার অর্ডার কোথায়?" (Where is my order?)' }] },
+  // AI training data, done on a phone in seconds.
+  { type: 'label_image', locale: 'hi', items: [{ prompt: 'What kind of shop is this?', image_url: '/samples/shop-sign.svg', options: ['Pharmacy', 'Grocery', 'Restaurant', 'Bank', "Can't tell"], external_id: 'img_0001' }] },
+  { type: 'label_image', locale: 'ta', items: [{ prompt: 'Where does this sign point to?', image_url: '/samples/street-sign.svg', options: ['Bus stand', 'Railway station', 'Hospital', 'Market'], external_id: 'img_0002' }] },
+  { type: 'classify_text', locale: 'hi', items: [{ prompt: 'Customer message: "भाई मेरा पार्सल तीन दिन से अटका है, कोई जवाब नहीं दे रहा"\nWhat does the customer want?', options: ['Track or chase a delivery', 'Refund', 'Change address', 'Just complaining'] }] },
+  { type: 'compare_responses', locale: 'hi', items: [{ prompt: 'User asked (Hindi): "बारिश में बाइक का ब्रेक कैसे चेक करूँ?"', response_a: 'बारिश में ब्रेक चेक करने के लिए पहले धीमी रफ़्तार पर हल्का ब्रेक लगाएँ। अगर बाइक फिसले या आवाज़ आए तो ब्रेक पैड बदलवाएँ।', response_b: 'Brakes should be checked regularly. Please consult a mechanic for more information about your motorcycle.' }] },
+  { type: 'write_prompt', locale: 'bn', items: [{ prompt: 'You want your phone assistant to remind your mother to take her medicine at 8 pm every day. Write exactly what you would say to it, in everyday Bengali.' }] },
+  { type: 'everyday_photo', locale: 'ta', items: [{ prompt: 'Take a photo of a printed price label or menu near you, with Tamil text on it. No faces, no personal details.' }] },
 ];
